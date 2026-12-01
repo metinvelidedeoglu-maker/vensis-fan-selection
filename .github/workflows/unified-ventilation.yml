@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'data/ventilation-catalog.js'
+      - 'data/ventilation-mpc-ed-f400.js'
+      - 'tests/mpc-ed-f400.test.cjs'
       - 'data/ventilation-axw-35-2t-addition.js'
       - 'data/ventilation-axd-35-4m-addition.js'
       - 'api/agent/catalog-axd-35-4m-addition.php'
@@ -56,6 +58,8 @@ jobs:
         run: node --test tests/english-output.test.cjs tests/sp-dimensions.test.cjs tests/unified-ventilation.test.cjs tests/ventilation-routes.test.cjs tests/clean-fan-slugs.test.cjs tests/fan-sitemap.test.cjs tests/quotation-silent-print.test.cjs tests/vitlo-axf-product-code.test.cjs tests/vortice-brand-casing.test.cjs tests/private-seo-boundary.test.cjs tests/internal-pages-noindex.test.cjs tests/axw-atex-4m.test.cjs tests/sp-silent-series.test.cjs tests/crvb-crvt-catalogue.test.cjs tests/ctvb-ctvt-catalogue.test.cjs tests/hct-il-catalogue.test.cjs tests/vitlo-model-code.test.cjs tests/vitlo-operating-conditions.test.cjs tests/vortice-catalogue-details.test.cjs tests/confirmed-single-phase.test.cjs tests/sp-four-catalogue-details.test.cjs tests/catalogue-content.test.cjs tests/sp-td-th-details.test.cjs tests/sp-design-details.test.cjs tests/sp-duct-details.test.cjs tests/sp-bath-details.test.cjs tests/sp-bath-curves.test.cjs
       - name: AXD single-phase addition and product identity
         run: node --test tests/axd-35-4m.test.cjs
+      - name: MPC ED source curves and localized catalogue routes
+        run: node --test tests/mpc-ed-f400.test.cjs
       - name: RXJ variants, source ratings and duplicate protection
         run: node --test tests/rxj-catalog.test.cjs
       - name: CR ATEX approved prices and technical identity

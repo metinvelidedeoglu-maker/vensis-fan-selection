@@ -80,7 +80,7 @@ test('common product API, translated datasheets and agent snapshot keep the vari
 });
 test('PHP sitemap publishes both unique variants in Turkish and English',()=>{
   const {window:w,run}=load();run(extension);run('products/ventilation.js');
-  const xml=execFileSync('php',['sitemap-fans.php'],{cwd:root,encoding:'utf8'});
+  const xml=execFileSync('php',['sitemap-fans.php'],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024});
   for(const m of w.VensisCatalog.modelsForSeries('RXJ'))for(const lang of ['tr','en']){
     const url=`https://select.vensis.com.tr/${lang}/fan/vitlo/rxj/${w.VensisCatalog.modelSlug(m)}/`;
     assert.equal(xml.split('<loc>'+url+'</loc>').length-1,1,url);
