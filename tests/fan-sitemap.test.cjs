@@ -48,12 +48,12 @@ test('runtime-derived AXW model is included in the localized sitemap routes',()=
   assert.equal(catalog.models.length,previous+1,'exactly one runtime AXW model is added');
   const model=catalog.models.find(m=>m.id==='AXW|AXW 35-2T-0.37|4000|30');
   assert.ok(model,'derived AXW model must be present');
-  const slug=catalog.modelSlug(model),xml=execFileSync('php',['sitemap-fans.php'],{cwd:path.join(__dirname,'..'),encoding:'utf8'});
+  const slug=catalog.modelSlug(model),xml=execFileSync('php',['sitemap-fans.php'],{cwd:path.join(__dirname,'..'),encoding:'utf8',maxBuffer:8*1024*1024});
   for(const lang of ['tr','en'])assert.ok(xml.includes('<loc>https://select.vensis.com.tr/'+lang+'/fan/vitlo/axw/'+slug+'/</loc>'),lang+' derived AXW route missing');
 });
 
 test('AXD 35-4M route is present in both localized sitemaps',()=>{
   const {execFileSync}=require('node:child_process');
-  const xml=execFileSync('php',['sitemap-fans.php'],{cwd:path.join(__dirname,'..'),encoding:'utf8'});
+  const xml=execFileSync('php',['sitemap-fans.php'],{cwd:path.join(__dirname,'..'),encoding:'utf8',maxBuffer:8*1024*1024});
   for(const lang of ['tr','en'])assert.ok(xml.includes('<loc>https://select.vensis.com.tr/'+lang+'/fan/vitlo/axd/axd-35-4m-0-18/</loc>'));
 });

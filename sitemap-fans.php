@@ -103,25 +103,22 @@ if (is_file($axdExtension)) {
         $timestamp = max($timestamp, filemtime($axdExtension) ?: 0);
     }
 }
-// Read the same RXJ payload used by the shared browser loader.
-$rxjExtension = __DIR__ . '/data/ventilation-rxj-addition.js';
-if (is_file($rxjExtension)) {
-    $rxjSource = file_get_contents($rxjExtension);
-    if (preg_match('/window\\.VensisRXJCatalogAddition=(.*?);\\s*\\(function\\(/s', $rxjSource, $match)) {
-        $addition = json_decode($match[1], true);
-        if (is_array($addition)) {
-            foreach (['series', 'models'] as $kind) {
-                $known = array_column($catalog[$kind], null, 'id');
-                foreach ($addition[$kind] ?? [] as $row) {
-                    if (!isset($known[$row['id']])) {
-                        $catalog[$kind][] = $row;
-                        $known[$row['id']] = $row;
-                    }
-                }
-            }
-            $timestamp = max($timestamp, filemtime($rxjExtension) ?: 0);
-        }
+// Use the same extension payloads as the shared browser loader.
+foreach (['ventilation-rxj-addition.js' => 'VensisRXJCatalogAddition',
+          'ventilation-mpc-ed-f400.js' => 'VensisMpcEdCatalogAddition'] as $fileName => $globalName) {
+    $extensionFile = __DIR__ . '/data/' . $fileName;
+    $extensionSource = file_get_contents($extensionFile);
+    $prefix = 'window.' . $globalName . '=';
+    $start = strpos($extensionSource, $prefix);
+    $end = strpos($extensionSource, ";\n(function", $start);
+    if ($start === false || $end === false) { http_response_code(503); exit; }
+    $start += strlen($prefix);
+    $addition = json_decode(substr($extensionSource, $start, $end - $start), true);
+    if (!is_array($addition)) { http_response_code(503); exit; }
+    foreach (['series', 'models'] as $kind) {
+        $catalog[$kind] = array_merge($catalog[$kind], $addition[$kind]);
     }
+    $timestamp = max($timestamp, filemtime($extensionFile) ?: 0);
 }
 $seriesById = [];
 foreach ($catalog['series'] as $series) {
