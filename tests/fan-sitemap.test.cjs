@@ -57,3 +57,13 @@ test('AXD 35-4M route is present in both localized sitemaps',()=>{
   const xml=execFileSync('php',['sitemap-fans.php'],{cwd:path.join(__dirname,'..'),encoding:'utf8',maxBuffer:8*1024*1024});
   for(const lang of ['tr','en'])assert.ok(xml.includes('<loc>https://select.vensis.com.tr/'+lang+'/fan/vitlo/axd/axd-35-4m-0-18/</loc>'));
 });
+
+test('both THGT EasyVent configurations have stable localized product-code routes',()=>{
+  const {execFileSync}=require('node:child_process');
+  const xml=execFileSync('php',['sitemap-fans.php'],{cwd:path.join(__dirname,'..'),encoding:'utf8',maxBuffer:8*1024*1024});
+  for(const code of ['5116547000','5156547300']){
+    for(const lang of ['tr','en']){
+      assert.ok(xml.includes(`<loc>https://select.vensis.com.tr/${lang}/fan/soler-palau/thgt/${code}/</loc>`));
+    }
+  }
+});

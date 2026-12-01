@@ -105,7 +105,8 @@ if (is_file($axdExtension)) {
 }
 // Use the same extension payloads as the shared browser loader.
 foreach (['ventilation-rxj-addition.js' => 'VensisRXJCatalogAddition',
-          'ventilation-mpc-ed-f400.js' => 'VensisMpcEdCatalogAddition'] as $fileName => $globalName) {
+          'ventilation-mpc-ed-f400.js' => 'VensisMpcEdCatalogAddition',
+          'ventilation-thgt-easyvent.js' => 'VensisThgtCatalogAddition'] as $fileName => $globalName) {
     $extensionFile = __DIR__ . '/data/' . $fileName;
     $extensionSource = file_get_contents($extensionFile);
     $prefix = 'window.' . $globalName . '=';
