@@ -50,7 +50,8 @@ window.VensisThgtCatalogAddition={
       "description": {
         "general": [
           "Short-cased axial smoke extract fan with adjustable-pitch blades and a hot-dip galvanised steel casing.",
-          "EasyVent duty point: 50,287 m³/h at 486 Pa static pressure (1.2 kg/m³)."
+          "EasyVent duty point: 50,287 m³/h at 486 Pa static pressure (1.2 kg/m³).",
+          "Price per fan includes one set of mounting feet, two counterflanges and four 150 kg steel spring vibration isolators."
         ],
         "motor": [
           "Three-phase IE3 motor, IP55, class H insulation, suitable for inverter control."
@@ -60,7 +61,7 @@ window.VensisThgtCatalogAddition={
         ]
       },
       "pricing": {
-        "listPrice": null,
+        "listPrice": 6384,
         "currency": "EUR"
       },
       "source": {
@@ -325,7 +326,8 @@ window.VensisThgtCatalogAddition={
       "description": {
         "general": [
           "Short-cased axial smoke extract fan with adjustable-pitch blades and a hot-dip galvanised steel casing.",
-          "EasyVent duty point: 61,048 m³/h at 497 Pa static pressure (1.2 kg/m³)."
+          "EasyVent duty point: 61,048 m³/h at 497 Pa static pressure (1.2 kg/m³).",
+          "Price per fan includes one set of mounting feet, two counterflanges and four 150 kg steel spring vibration isolators."
         ],
         "motor": [
           "Three-phase IE3 motor, IP55, class H insulation, suitable for inverter control."
@@ -335,7 +337,7 @@ window.VensisThgtCatalogAddition={
         ]
       },
       "pricing": {
-        "listPrice": null,
+        "listPrice": 6843.6,
         "currency": "EUR"
       },
       "source": {
@@ -594,7 +596,8 @@ window.VensisThgtCatalogAddition={
     "Horizontal or vertical installation for smoke extraction.": "Duman tahliyesi için yatay veya dikey montaj.",
     "Axial Smoke Extract Fans": "Aksiyel Duman Tahliye Fanları",
     "EasyVent duty point: 50,287 m³/h at 486 Pa static pressure (1.2 kg/m³).": "EasyVent çalışma noktası: 50.287 m³/h debide 486 Pa statik basınç (1,2 kg/m³).",
-    "EasyVent duty point: 61,048 m³/h at 497 Pa static pressure (1.2 kg/m³).": "EasyVent çalışma noktası: 61.048 m³/h debide 497 Pa statik basınç (1,2 kg/m³)."
+    "EasyVent duty point: 61,048 m³/h at 497 Pa static pressure (1.2 kg/m³).": "EasyVent çalışma noktası: 61.048 m³/h debide 497 Pa statik basınç (1,2 kg/m³).",
+    "Price per fan includes one set of mounting feet, two counterflanges and four 150 kg steel spring vibration isolators.": "Her fanın fiyatına bir takım montaj ayağı, iki karşı flanş ve dört adet 150 kg kapasiteli çelik yaylı titreşim takozu dahildir."
   }
 };
 (function () {
