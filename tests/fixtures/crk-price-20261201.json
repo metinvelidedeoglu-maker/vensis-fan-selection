@@ -1,0 +1,16 @@
+{
+  "commit": "d0ee2feb05c284e5b31501eb23c56c2ebd3e3d8d",
+  "changes": [
+    {
+      "scope": "models",
+      "id": "MATRIX-CRK|CRK 80-4T-25",
+      "path": [
+        "pricing",
+        "listPrice"
+      ],
+      "previousPresent": true,
+      "previous": null,
+      "value": 6600
+    }
+  ]
+}

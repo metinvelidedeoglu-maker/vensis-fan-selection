@@ -1,4 +1,4 @@
-"""Reverse only the approved price change when checking older immutable audits."""
+"""Reverse only approved price changes when checking older immutable audits."""
 import copy
 import json
 from pathlib import Path
@@ -6,8 +6,11 @@ from pathlib import Path
 
 def before_cr_atex_pricing(data):
     result = copy.deepcopy(data)
-    audit = json.loads((Path(__file__).parents[1] / 'fixtures/cr-atex-pricing-20261112.json').read_text())
-    for change in reversed(audit['changes']):
+    fixtures = Path(__file__).parents[1] / 'fixtures'
+    changes = []
+    for name in ('cr-atex-pricing-20261112.json', 'crk-price-20261201.json'):
+        changes.extend(json.loads((fixtures / name).read_text())['changes'])
+    for change in reversed(changes):
         obj = result[change['scope']]
         if 'id' in change:
             obj = next(item for item in obj if item['id'] == change['id'])
