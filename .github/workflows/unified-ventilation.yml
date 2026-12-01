@@ -163,10 +163,10 @@ jobs:
           from pathlib import Path
           from pypdf import PdfReader
           files=list(Path('test-results/sp-dimensions').glob('*.pdf'))
-          assert len(files)==163, len(files)
+          assert len(files)==165, len(files)
           bad=[(p.name,len(PdfReader(p).pages)) for p in files if len(PdfReader(p).pages)!=1]
           assert not bad, bad
-          print('PASS: all 163 Soler & Palau model PDFs have exactly one page.')
+          print('PASS: all 165 Soler & Palau model PDFs have exactly one page.')
           english=list(Path('test-results/english-output').glob('*.pdf'))
           assert len(english)==7, len(english)
           for file in english:
