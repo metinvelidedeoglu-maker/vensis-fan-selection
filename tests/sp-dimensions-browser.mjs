@@ -24,10 +24,12 @@ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(
 try{
  await page.goto(base+'/catalog.html?brand=soler-palau');
  await page.waitForFunction(()=>window.VensisCatalog?.models.some(model=>model.id==='AXW|AXW 35-2T-0.37|4000|30'));
- assert.equal(await page.locator('.series-card').count(),28);
+ assert.equal(await page.locator('.series-card').count(),29);
  const labels=await page.locator('.series-card h2').allTextContents();assert.deepEqual(labels,[...labels].sort(new Intl.Collator('tr',{sensitivity:'base',numeric:true}).compare));
  const ids=await page.evaluate(()=>{const C=window.VensisCatalog,s=new Set(C.series.filter(s=>s.manufacturer==='Soler & Palau').map(s=>s.id));return C.models.filter(m=>s.has(m.seriesId)).map(m=>m.id);});
- assert.equal(ids.length,163);const seen=new Set(),report=[];
+ assert.equal(ids.length,165);
+ for(const code of ['5116547000','5156547300'])assert.ok(ids.includes('SP|THGT|'+code));
+ const seen=new Set(),report=[];
  const preview=await context.newPage();preview.on('pageerror',e=>errors.push(e.message));
  for(const id of ids){
   const {html,model,asset,values}=await page.evaluate(id=>{const C=window.VensisCatalog,m=C.getModel(id);return {html:window.VensisDirectPreview.html({product:C.product(id),model:m,language:'tr'}),model:m.model,asset:m.media.dimensionImage,values:m.dimensions.headers.length};},id);
@@ -46,7 +48,7 @@ try{
   report.push({id,model,asset,values,pdf:name+'.pdf'});
   if(report.length%30===0)console.log('Verified models:',report.length);
  }
- await preview.close();assert.equal(seen.size,44);assert.deepEqual(errors,[]);
+ await preview.close();assert.equal(seen.size,45);assert.deepEqual(errors,[]);
  fs.writeFileSync(out+'/report.json',JSON.stringify(report,null,2));
- console.log('PASS: 28 S&P series, 163 model PDFs, 44 original drawing variants, alphabetic order and mobile layouts.');
+ console.log('PASS: 29 S&P series, 165 model PDFs, 45 original drawing variants, alphabetic order and mobile layouts.');
 }finally{await browser.close();}
