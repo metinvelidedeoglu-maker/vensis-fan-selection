@@ -49,6 +49,7 @@ html,body{width:210mm;min-width:210mm;background:#fff;-webkit-print-color-adjust
 .footer{break-inside:avoid}
 .empty{display:none}
 }
+#quotePreparer[hidden]{display:none}
 </style>
 <link rel="stylesheet" href="css/ui-polish.css?v=20260813-document-editors">
 </head>
@@ -104,7 +105,7 @@ html,body{width:210mm;min-width:210mm;background:#fff;-webkit-print-color-adjust
   <section class="quote-page">
     <header class="quote-header"><img src="assets/vensis-logo.png" alt="Vensis"><div class="quote-title"><h1 id="quoteDocumentTitle">QUOTATION</h1><p id="quoteDocumentSubtitle">Commercial Offer</p></div></header>
     <section class="meta-grid">
-      <div class="meta-card"><div class="meta-head">Project Information</div><div class="meta-row"><span>Project Name</span><b id="quoteProject">-</b></div><div class="meta-row"><span>Customer / Reference</span><b id="quoteReference">-</b></div></div>
+      <div class="meta-card"><div class="meta-head">Project Information</div><div class="meta-row"><span>Project Name</span><b id="quoteProject">-</b></div><div class="meta-row"><span>Customer / Reference</span><b id="quoteReference">-</b></div><div id="quotePreparer" class="meta-row" hidden translate="no"><span></span><b></b></div></div>
       <div class="meta-card"><div class="meta-head">Quotation Information</div><div class="meta-row"><span>Quotation No.</span><b id="quoteNumber">-</b></div><div class="meta-row"><span>Date</span><b id="quoteDate">-</b></div><div class="meta-row"><span>Currency</span><b id="quoteCurrency">EUR</b></div></div>
     </section>
     <div id="quotationProductTables"></div>
@@ -156,7 +157,7 @@ html,body{width:210mm;min-width:210mm;background:#fff;-webkit-print-color-adjust
 <script src="js/order-utils.js?v=20261023-english-output-r2"></script>
 <script src="js/projects-store.js?v=20261031-accessory-descriptions-r1"></script>
 <script src="js/orders.js?v=20260826-header-r1"></script>
-<script src="js/quotation.js?v=20261103-vitlo-axf-f300-r2"></script>
+<script src="js/quotation.js?v=20261207-sofia"></script>
 <script src="js/order-flow.js?v=20261031-two-product-sources-r1"></script>
 <script src="js/linked-accessory-order.js?v=20260908-r1"></script>
 <script src="js/quotation-silent-fix.js?v=20261018-unified-r1"></script>

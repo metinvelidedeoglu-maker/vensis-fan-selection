@@ -47,7 +47,7 @@ try{
  }
  console.log(`PASS: all ${allSeries.length} English series and ${scanned.total} English model previews`);
  await page.goto('http://vensis.test/projects.html');await page.waitForFunction(()=>Boolean(window.VensisProjects?.create));
- const project=await page.evaluate(()=>window.VensisProjects.create({name:'English Audit Fixture',reference:'QA-EN-20261023',contact:'QA Contact'}).id);
+ const project=await page.evaluate(()=>window.VensisProjects.create({name:'English Audit Fixture',reference:'QA-EN-20261023',contact:'QA Contact',preparedBy:'Sofia (Vensis Yapay Zekâ Ajanı)'}).id);
  await page.goto('http://vensis.test/catalog.html');await page.waitForFunction(()=>Boolean(window.VensisCatalog&&window.VensisCatalogProjectPicker));
  const models=await page.evaluate(()=>{const C=window.VensisCatalog;return ['VITLO-CRS-ATEX|CRS/ATEX 31-2T-2|SS316','VORTICE-ROOF|15301','SP-WORKBOOK-2026-2|SILENT|159',C.models.find(m=>C.getSeries(m.seriesId).manufacturer==='SEAT').id].map(id=>{const m=C.getModel(id);return {id,model:m.model,series:m.seriesId};});});
  fs.writeFileSync(out+'/models.json',JSON.stringify(models,null,2));
@@ -68,9 +68,9 @@ try{
  await language(page,'en');await capture('project-en',page);
  console.log('PROJECT_ROWS '+await page.locator('#projectContent tbody tr').count());
  const print=await popup(()=>page.locator('#printProject').click());await print.waitForSelector('.project-overview');await capture('project-output-en',print,'#projectPrintRoot',true);await language(print,'tr');assert.ok((await print.locator('#projectPrintRoot').innerText()).includes('Sessiz Banyo ve WC Fanları'));await language(print,'en');assert.deepEqual(leftovers(await print.locator('#projectPrintRoot').innerText()),[]);await print.close();
- const quote=await popup(()=>page.locator('#convertQuotation').click());await quote.waitForSelector('#quotationContent .quote-page');await capture('quotation-en',quote,'body');await capture('quotation-output-en',quote,'#quotationContent',true);await quote.close();
+ const quote=await popup(()=>page.locator('#convertQuotation').click());await quote.waitForSelector('#quotationContent .quote-page');assert.equal(await quote.locator('#quotePreparer b').innerText(),'Sofia (Vensis AI Agent)');await capture('quotation-en',quote,'body');await capture('quotation-output-en',quote,'#quotationContent',true);await quote.close();
  // Common second route: create in Turkish, then switch language in quotation.
- await language(page,'tr');const trQuote=await popup(()=>page.locator('#convertQuotation').click());await trQuote.waitForSelector('#quotationContent .quote-page');await language(trQuote,'en');await capture('quotation-tr-then-en',trQuote,'#quotationContent',true);await trQuote.close();
+ await language(page,'tr');const trQuote=await popup(()=>page.locator('#convertQuotation').click());await trQuote.waitForSelector('#quotationContent .quote-page');assert.equal(await trQuote.locator('#quotePreparer b').innerText(),'Sofia (Vensis Yapay Zekâ Ajanı)');await language(trQuote,'en');await capture('quotation-tr-then-en',trQuote,'#quotationContent',true);await trQuote.close();
  // Unsaved custom values must survive language switches, format changes,
  // save and beforeprint. Built-in defaults still translate both ways.
  await language(page,'en');

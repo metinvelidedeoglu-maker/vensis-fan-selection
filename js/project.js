@@ -202,7 +202,7 @@
     flushAllNotes();const items=readItems();if(!items.length){alert('Add at least one product before creating a quotation.');return}
     const now=new Date();const quotationNumber=quoteNumber(now);const currentStatus=readMeta().status;const status=['won','ordered'].includes(currentStatus)?currentStatus:'quoted';const meta=writeMeta(undefined,{status,lastQuotationNumber:quotationNumber});
     const resolvedFormat=formats.detect(items,'auto');
-    const snapshot={version:3,quotationNumber,createdAt:now.toISOString(),currency:'EUR',format:'auto',resolvedFormat,project:{id:PROJECT_ID,name:meta.name||'',reference:meta.reference||'',contact:meta.contact||''},globalDiscount:clampDiscount(meta.globalDiscount),items:JSON.parse(JSON.stringify(items)),totals:totals(items),settings:window.VensisQuotationSettings?.forFormat?.(resolvedFormat)};
+    const snapshot={version:3,quotationNumber,createdAt:now.toISOString(),currency:'EUR',format:'auto',resolvedFormat,project:{id:PROJECT_ID,name:meta.name||'',reference:meta.reference||'',contact:meta.contact||'',preparedBy:meta.preparedBy||''},globalDiscount:clampDiscount(meta.globalDiscount),items:JSON.parse(JSON.stringify(items)),totals:totals(items),settings:window.VensisQuotationSettings?.forFormat?.(resolvedFormat)};
     localStorage.setItem(QUOTATION_KEY,JSON.stringify(snapshot));window.open('quotation.html','_blank');
   }
   function remove(index){const items=readItems();if(!items[index])return;items.splice(index,1);writeItems(items);render()}

@@ -260,6 +260,10 @@ $directDraft = agent_quote_draft($directRequest, 'erman', ['maximum_discount_per
 check($directDraft['lines'][0]['requiredDuty'] === null && $directDraft['lines'][0]['selectedDuty'] === null, 'catalogue draft contains no invented duty');
 check(abs($directDraft['totals']['netTotal'] - (2 * $lookup['results'][0]['pricing']['listPrice'] + 3 * $accessoryLookup['results'][0]['listPrice'])) < 0.0001, 'fan and accessory totals use server catalog prices');
 $directPayload = agent_project_from_draft($directDraft, 'erman', $config);
+check($directDraft['preparedBy'] === 'Sofia (Vensis Yapay Zekâ Ajanı)' && $directPayload['project']['meta']['preparedBy'] === $directDraft['preparedBy'], 'chat preparer reaches the customer project');
+$namedRequest = $directRequest;
+$namedRequest['project']['preparedBy'] = 'Ali';
+check(agent_quote_draft($namedRequest, 'erman', ['maximum_discount_percent' => 0], $config)['preparedBy'] === 'Ali', 'explicit preparer survives draft creation');
 $di = $directPayload['project']['items'];
 check(count($di) === 2 && $di[0]['mode'] === 'catalog' && $di[0]['required'] === null && $di[0]['selected'] === null, 'direct product maps to catalog mode');
 check($di[1]['parentItemKey'] === $di[0]['itemKey'] && $di[1]['productType'] === 'accessory' && $di[1]['quantity'] === 3 && $di[1]['compatibilityStatus'] === 'review-required', 'accessory parent, quantity and review status survive normalization');
