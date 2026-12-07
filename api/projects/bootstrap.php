@@ -198,7 +198,7 @@ function project_item(array $source): array
 {
     $result = [];
     $strings = [
-        'itemKey' => [360, false], 'id' => [180, false], 'key' => [240, false],
+        'itemKey' => [360, false], 'parentItemKey' => [360, false], 'compatibilityStatus' => [40, false], 'id' => [180, false], 'key' => [240, false],
         'productKey' => [240, false], 'model' => [240, false], 'series' => [240, false],
         'seriesCode' => [240, false], 'seriesTitle' => [240, false],
         'manufacturer' => [180, false], 'image' => [10000, false], 'voltage' => [120, false],
@@ -217,12 +217,12 @@ function project_item(array $source): array
     }
     if (array_key_exists('mode', $source)) {
         $mode = project_text($source['mode'], 'mode', 30);
-        if (!in_array($mode, ['selection', 'catalog', 'custom'], true)) {
+        if (!in_array($mode, ['selection', 'catalog', 'custom', 'accessory'], true)) {
             throw new EditApiException('Project item mode is invalid.', 422);
         }
         $result['mode'] = $mode;
     }
-    if (array_key_exists('productType', $result) && !in_array($result['productType'], ['fan', 'electrical'], true)) {
+    if (array_key_exists('productType', $result) && !in_array($result['productType'], ['fan', 'electrical', 'accessory'], true)) {
         throw new EditApiException('Project item product type is invalid.', 422);
     }
     $numbers = [
