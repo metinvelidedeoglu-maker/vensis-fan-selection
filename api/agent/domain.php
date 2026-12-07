@@ -453,6 +453,10 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
         if (empty($model['quoteEligible'])) {
             throw new AgentApiException('A selected model requires engineering review and cannot enter a quotation draft.', 409);
         }
+        $catalogSelection = ($payload['selectionMode'] ?? 'selection') === 'catalog';
+        if ($catalogSelection) {
+            $warnings[] = 'Catalog model selected by code. No operating point or technical suitability has been verified.';
+        }
         $quantity = (int) agent_number($line['quantity'] ?? 1, "lines.{$index}.quantity", 1, 100000);
         $discount = agent_number($line['discountPercent'] ?? 0, "lines.{$index}.discountPercent", 0, 100);
         $description = agent_text($line['description'] ?? '', "lines.{$index}.description", 5000);
@@ -478,10 +482,14 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
             'description' => $description,
             'quantity' => $quantity, 'listUnitPrice' => $price, 'discountPercent' => $discount,
             'netUnitPrice' => $netUnit, 'lineTotal' => $lineTotal, 'currency' => $currency,
-            'requiredDuty' => $payload['required'], 'selectedDuty' => $payload['selected'],
+            'requiredDuty' => $catalogSelection ? null : $payload['required'],
+            'selectedDuty' => $catalogSelection ? null : $payload['selected'],
             'motor' => $model['motor'], 'technical' => $model['technical'], 'verification' => $model['verification'],
             'accessories' => [],
         ];
+        if ($catalogSelection) {
+            $draftLine['selectionMode'] = 'catalog';
+        }
         $accessories = $line['accessories'] ?? [];
         if (!is_array($accessories) || count($accessories) > 20) {
             throw new AgentApiException("lines.{$index}.accessories is invalid.", 422);
@@ -491,7 +499,11 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
                 throw new AgentApiException("lines.{$index}.accessories.{$accessoryIndex} is invalid.", 422);
             }
             $accessory = agent_accessory_by_id($catalog, agent_text($accessoryRequest['id'] ?? null, 'accessory.id', 160, true));
-            $accessoryQuantity = (int) agent_number($accessoryRequest['quantity'] ?? $quantity, 'accessory.quantity', 1, 100000);
+            $accessoryQuantity = agent_number($accessoryRequest['quantity'] ?? $quantity, 'accessory.quantity', 1, 100000);
+            if (floor($accessoryQuantity) !== $accessoryQuantity) {
+                throw new AgentApiException('Accessory quantity must be a whole number.', 422);
+            }
+            $accessoryQuantity = (int) $accessoryQuantity;
             $accessoryPrice = (float) ($accessory['price'] ?? 0);
             $accessoryCurrency = strtoupper((string) ($catalog['accessories']['currency'] ?? 'EUR'));
             if ($accessoryCurrency !== $currency || $accessoryPrice <= 0) {
@@ -551,3 +563,74 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
     ];
 }
 
+
+/**
+ * Read-only catalogue lookup. Partial/ambiguous matches never yield a token.
+ * Explicit catalogue choices are commercial drafts, not engineering selections.
+ */
+function agent_catalog_lookup(array $request, string $identityId, array $config): array
+{
+    $kind = agent_text($request['kind'] ?? 'fan', 'kind', 16, true);
+    if (!in_array($kind, ['fan', 'accessory'], true)) {
+        throw new AgentApiException('kind must be fan or accessory.', 422);
+    }
+    $query = agent_text($request['query'] ?? null, 'query', 240, true);
+    $limit = (int) agent_number($request['limit'] ?? 15, 'limit', 1, 25);
+    $catalog = agent_catalog();
+    $source = $kind === 'fan' ? $catalog['models'] : ($catalog['accessories']['items'] ?? []);
+    $normalize = static fn(string $value): string => strtolower(trim(preg_replace('/\\s+/', ' ', $value)));
+    $needle = $normalize($query);
+    $matches = [];
+    $exact = [];
+    foreach ($source as $item) {
+        $keys = [(string) ($item['id'] ?? ''), (string) ($item['model'] ?? '')];
+        if ($kind === 'fan') {
+            $keys[] = (string) ($item['productKey'] ?? '');
+        }
+        $keys = array_map($normalize, $keys);
+        if (in_array($needle, $keys, true)) {
+            $exact[] = $item;
+        } elseif (str_contains($normalize(implode(' ', array_merge($keys, [
+            (string) ($item['series'] ?? ''), (string) ($item['category'] ?? ''),
+            (string) ($item['manufacturer'] ?? ''), (string) ($item['specs'] ?? ''),
+        ]))), $needle)) {
+            $matches[] = $item;
+        }
+    }
+    $pool = $exact ?: $matches;
+    $results = [];
+    foreach (array_slice($pool, 0, $limit) as $item) {
+        if ($kind === 'accessory') {
+            $results[] = [
+                'id' => $item['id'], 'model' => $item['model'], 'category' => $item['category'],
+                'manufacturer' => $item['manufacturer'], 'specs' => $item['specs'],
+                'listPrice' => $item['price'], 'currency' => $catalog['accessories']['currency'] ?? 'EUR',
+                'compatibilityStatus' => 'review-required',
+            ];
+            continue;
+        }
+        $eligible = !empty($item['quoteEligible']) && empty($item['catalogOnly'])
+            && ($item['verification']['status'] ?? '') !== 'needs_engineering_review'
+            && (float) ($item['pricing']['listPrice'] ?? 0) > 0;
+        $row = array_intersect_key($item, array_flip([
+            'id', 'productKey', 'model', 'control', 'manufacturer', 'series', 'seriesTitle',
+            'image', 'motor', 'technical', 'verification', 'pricing', 'catalogOnly',
+        ]));
+        $row['quoteEligible'] = $eligible;
+        if (count($exact) === 1 && $eligible) {
+            $now = time();
+            $row['selectionToken'] = agent_selection_token([
+                'v' => 1, 'sub' => $identityId, 'modelId' => $item['id'],
+                'catalog' => $catalog['sourceHash'], 'selectionMode' => 'catalog',
+                'required' => null, 'selected' => null, 'iat' => $now,
+                'exp' => $now + (int) $config['selection_token_ttl_seconds'],
+            ], $config);
+            $row['selectionTokenExpiresAt'] = gmdate('c', $now + (int) $config['selection_token_ttl_seconds']);
+        }
+        $results[] = $row;
+    }
+    return ['ok' => true, 'mode' => 'read-only-catalog', 'kind' => $kind,
+        'query' => $query, 'total' => count($pool), 'exactMatches' => count($exact),
+        'results' => $results, 'technicalReviewRequired' => true,
+        'accessoryCompatibilityRequiresReview' => true];
+}
