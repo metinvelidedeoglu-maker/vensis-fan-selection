@@ -457,6 +457,21 @@ function agent_accessory_by_id(array $catalog, string $id): array
     throw new AgentApiException('Selected accessory is not available.', 422);
 }
 
+function agent_discount_ceiling(array $identity, array $config): float
+{
+    $global = (float) ($config['maximum_discount_percent'] ?? 0);
+    $local = (float) ($identity['maximum_discount_percent'] ?? $global);
+    return max(0.0, min(100.0, $global, $local));
+}
+
+function agent_assert_discount_ceiling(float $line, float $global, float $ceiling): void
+{
+    $effective = 100 * (1 - (1 - $line / 100) * (1 - $global / 100));
+    if (max($line, $global, $effective) > $ceiling + 1e-9) {
+        throw new AgentApiException('Discount exceeds this identity\'s approved ceiling.', 403);
+    }
+}
+
 function agent_quote_draft(array $request, string $identityId, array $identity, array $config): array
 {
     $catalog = agent_catalog();
@@ -464,9 +479,9 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
     if (!is_array($lines) || !$lines || count($lines) > 50) {
         throw new AgentApiException('lines must contain between 1 and 50 fan selections.', 422);
     }
-    $globalCeiling = (float) $config['maximum_discount_percent'];
-    $identityCeiling = isset($identity['maximum_discount_percent']) ? (float) $identity['maximum_discount_percent'] : $globalCeiling;
-    $discountCeiling = max(0.0, min($globalCeiling, $identityCeiling));
+    $discountCeiling = agent_discount_ceiling($identity, $config);
+    $globalDiscount = agent_number($request['globalDiscountPercent'] ?? 0, 'globalDiscountPercent', 0, 100);
+    agent_assert_discount_ceiling(0, $globalDiscount, $discountCeiling);
     $draftLines = [];
     $total = 0.0;
     $currency = '';
@@ -488,9 +503,7 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
         $quantity = (int) agent_number($line['quantity'] ?? 1, "lines.{$index}.quantity", 1, 100000);
         $discount = agent_number($line['discountPercent'] ?? 0, "lines.{$index}.discountPercent", 0, 100);
         $description = agent_text($line['description'] ?? '', "lines.{$index}.description", 5000);
-        if ($discount > $discountCeiling + 1e-9) {
-            throw new AgentApiException("lines.{$index}.discountPercent exceeds this identity's approved ceiling.", 403);
-        }
+        agent_assert_discount_ceiling($discount, $globalDiscount, $discountCeiling);
         $price = (float) ($model['pricing']['listPrice'] ?? 0);
         $lineCurrency = strtoupper((string) ($model['pricing']['currency'] ?? 'EUR'));
         if ($price <= 0) {
@@ -567,6 +580,11 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
         'notes' => agent_text($request['notes'] ?? '', 'notes', 5000),
         'lines' => $draftLines, 'currency' => $currency, 'total' => $total,
     ];
+    // Preserve legacy zero-discount draft identifiers.
+    if ($globalDiscount > 0) {
+        $draftPayload['globalDiscountPercent'] = $globalDiscount;
+        $draftPayload['total'] = $total * (1 - $globalDiscount / 100);
+    }
     $draftId = 'draft_' . substr(hash_hmac('sha256', json_encode($draftPayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), (string) $config['signing_key']), 0, 24);
     return [
         'ok' => true,
@@ -580,7 +598,8 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
         'customer' => $draftPayload['customer'],
         'notes' => $draftPayload['notes'],
         'lines' => $draftLines,
-        'totals' => ['currency' => $currency, 'netTotal' => $total],
+        'globalDiscountPercent' => $globalDiscount,
+        'totals' => ['currency' => $currency, 'netTotal' => $total * (1 - $globalDiscount / 100)],
         'warnings' => array_values(array_unique($warnings)),
         'approvalRequestOptions' => [
             'endpoint' => '/api/agent/approval-request.php',
