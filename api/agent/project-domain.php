@@ -9,7 +9,7 @@ function agent_draft_snapshot(array $draft): array
 {
     return array_intersect_key($draft, array_flip([
         'draftId', 'status', 'preparedBy', 'createdAt', 'project', 'customer',
-        'notes', 'lines', 'totals', 'sourceDraftId',
+        'notes', 'lines', 'totals', 'sourceDraftId', 'globalDiscountPercent',
     ]));
 }
 
@@ -120,7 +120,7 @@ function agent_project_from_draft(array $draft, string $identityId, array $confi
         'meta' => [
             'name' => $name, 'reference' => $snapshot['project']['reference'] ?: $snapshot['customer']['name'],
             'contact' => $snapshot['project']['contact'] ?: $snapshot['customer']['contact'],
-            'preparedBy' => $snapshot['preparedBy'], 'status' => 'draft', 'globalDiscount' => 0, 'orders' => [],
+            'preparedBy' => $snapshot['preparedBy'], 'status' => 'draft', 'globalDiscount' => $snapshot['globalDiscountPercent'] ?? 0, 'orders' => [],
         ],
         'items' => $items,
     ]);
@@ -231,13 +231,16 @@ function agent_prepare_project_write(array $payload, string $identityId, array $
         if ($isRestrictedUpdate && !in_array($project['status'], ['draft', 'quoted'], true)) {
             throw new AgentApiException('Restricted project updates are limited to draft or quoted projects.', 403);
         }
-        if ((float) $project['meta']['globalDiscount'] !== 0.0) {
-            throw new AgentApiException('Project approval cannot apply a global discount.', 403);
+        $globalDiscount = (float) $project['meta']['globalDiscount'];
+        $hasDiscount = $globalDiscount !== 0.0 || (bool) array_filter($project['items'],
+            static fn(array $item): bool => (float) ($item['discountPercent'] ?? 0) !== 0.0);
+        if ($hasDiscount && !isset($payload['quoteDraft'])) {
+            throw new AgentApiException('Discounts require a server-signed quotation draft.', 403);
         }
+        $ceiling = agent_discount_ceiling($config['identities'][$identityId] ?? [], $config);
+        agent_assert_discount_ceiling(0, $globalDiscount, $ceiling);
         foreach ($project['items'] as $item) {
-            if ((float) ($item['discountPercent'] ?? 0) !== 0.0) {
-                throw new AgentApiException('Project approval cannot apply an item discount.', 403);
-            }
+            agent_assert_discount_ceiling((float) ($item['discountPercent'] ?? 0), $globalDiscount, $ceiling);
         }
         if (isset($payload['quoteDraft'])) {
             $snapshot = $payload['quoteDraft'];
@@ -290,8 +293,9 @@ function agent_store_project_write(array $prepared, array $originalPayload, stri
             if ((!$isRestrictedUpdate && ($existing['status'] ?? '') !== 'draft')
                 || ($isRestrictedUpdate && !in_array($existing['status'] ?? '', ['draft', 'quoted'], true))
                 || ($existing['meta']['orders'] ?? []) !== []
-                || (float) ($existing['meta']['globalDiscount'] ?? 0) !== 0.0
-                || array_filter($existing['items'] ?? [], static fn(array $item): bool => (float) ($item['discountPercent'] ?? 0) !== 0.0)) {
+                || ((!isset($prepared['quoteDraft']) || !isset($prepared['quoteDraftSignature']))
+                    && ((float) ($existing['meta']['globalDiscount'] ?? 0) !== 0.0
+                    || array_filter($existing['items'] ?? [], static fn(array $item): bool => (float) ($item['discountPercent'] ?? 0) !== 0.0)))) {
                 throw new AgentApiException('Existing commercial status, discounts or orders cannot be overwritten by this connector.', 403);
             }
             if (($prepared['expectedUpdatedAt'] ?? '') !== ($existing['updatedAt'] ?? '')) {
