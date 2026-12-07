@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Vensis Selection Suite - Erman Draft API
-  version: 1.5.0
+  version: 1.6.0
   description: Fan selection and non-binding quotation drafting with a separate, payload-bound approval gate. Approval endpoints never execute an action; only the dedicated project-write endpoint can consume an approved one-use grant.
 servers:
   - url: https://select.vensis.com.tr/api/agent
@@ -46,6 +46,7 @@ paths:
               properties:
                 kind: {type: string, enum: [fan, accessory], default: fan}
                 query: {type: string, minLength: 1, maxLength: 240}
+                appendToProject: {type: boolean, default: false, description: Issue an exact fan token for appending to an existing project.}
                 limit: {type: integer, minimum: 1, maximum: 25, default: 15}
       responses:
         '200': {description: Catalogue matches and eligible exact fan token, or accessory IDs and list prices.}
@@ -205,7 +206,7 @@ components:
           properties:
             manufacturers: {type: array, items: {type: string}}
             categories: {type: array, items: {type: string}}
-            series: {type: array, items: {type: string}}
+            series: {type: array, items: {type: string}, description: 'For a catalog append use only catalog:append-fan:<model or ID> with transport markers 1/1.'}
         limit: {type: integer, minimum: 1, maximum: 25, default: 10}
     QuotationDraftRequest:
       type: object
@@ -217,7 +218,7 @@ components:
           properties:
             id: {type: string, pattern: "^prj_[A-Za-z0-9_-]{6,120}$"}
             expectedUpdatedAt: {type: string}
-            updateMode: {type: string, enum: [catalog-presentation, line-description], description: Preserve stored commercial and duty data while refreshing only catalog presentation fields or user-supplied line descriptions.}
+            updateMode: {type: string, enum: [catalog-presentation, line-description, append-catalog], description: Refresh presentation or descriptions or append signed catalog products to the specified project version.}
             preparedBy: {type: string}
             name: {type: string}
             reference: {type: string}
