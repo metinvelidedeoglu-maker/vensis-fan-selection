@@ -24,9 +24,8 @@ function agent_catalog_append_payload(array $draft, array $addition, array $opti
     if ($stored['updatedAt'] !== $version) {
         throw new AgentApiException('Project changed. Read it again before appending catalog products.', 409);
     }
-    if (!in_array($stored['status'], ['draft', 'quoted'], true) || $stored['meta']['orders']
-        || $stored['meta']['globalDiscount'] != 0) {
-        throw new AgentApiException('Catalog append requires a draft or quoted project without orders or global discount.', 403);
+    if (!in_array($stored['status'], ['draft', 'quoted'], true) || $stored['meta']['orders']) {
+        throw new AgentApiException('Catalog append requires a draft or quoted project without orders.', 403);
     }
     foreach ($draft['lines'] as $line) {
         if (($line['selectionMode'] ?? '') !== 'catalog') {
@@ -37,22 +36,24 @@ function agent_catalog_append_payload(array $draft, array $addition, array $opti
     $currency = $draft['totals']['currency'];
     $baseTotal = 0;
     $savedLines = [];
+    $ceiling = agent_discount_ceiling($config['identities'][$identityId] ?? [], $config);
+    agent_assert_discount_ceiling(0, (float) $stored['meta']['globalDiscount'], $ceiling);
     foreach ($stored['items'] as $item) {
-        if (($item['discountPercent'] ?? 0) != 0) {
-            throw new AgentApiException('Catalog append cannot update a discounted project.', 403);
-        }
+        $rate = (float) ($item['discountPercent'] ?? 0);
+        agent_assert_discount_ceiling($rate, 0, $ceiling);
         if (strtoupper(($item['priceCurrency'] ?? '') ?: 'EUR') !== $currency) {
             throw new AgentApiException('A quotation draft cannot mix currencies.', 422);
         }
         $price = $item['price'] ?? 0;
         $quantity = $item['quantity'] ?? 1;
-        $baseTotal += $price * $quantity;
+        $netUnit = $price * (1 - $rate / 100);
+        $baseTotal += $netUnit * $quantity;
         // Older receipts and browser edits may have no matching quote snapshot.
         // Represent the actual stored rows, including custom items and linked accessories.
         $savedLines[] = array_merge($item, [
             'type' => $item['productType'] ?? $item['mode'] ?? 'custom',
             'quantity' => $quantity, 'currency' => $currency, 'listUnitPrice' => $price,
-            'netUnitPrice' => $price, 'lineTotal' => $price * $quantity,
+            'netUnitPrice' => $netUnit, 'lineTotal' => $netUnit * $quantity,
         ]);
     }
     $previous = $read['quoteDraft'];

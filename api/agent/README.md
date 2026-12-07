@@ -38,7 +38,7 @@ The OpenAPI file is blocked from public HTTP access by the directory `.htaccess`
    `idempotencyKey`. Validation runs before asking a person to approve. Read the
    returned `approval.payload`; never reconstruct it from the summary.
 3. Metin explicitly reviews the visible summary through the separate connector.
-   The existing 15-minute grant, identity separation and zero-discount limits
+   The existing 15-minute grant, identity separation and configured discount ceilings
    remain in effect. Expired grants require a newly approved request.
 4. Execute `approval.payload` unchanged. Project, quotation snapshot and receipt
    are written in the same private Project Cloud transaction. The quote remains
@@ -52,7 +52,7 @@ to the quote tool. For a narrow catalogue presentation repair, also pass
 series code, catalogue image and other non-commercial presentation fields of a
 visible draft or quoted project; stored quantities, prices, discounts, duty points,
 status and metadata are retained. A stale version, deletion, missing project,
-order or discount blocks the write before approval is consumed. Create never
+order or unapproved discount blocks the write before approval is consumed. Create never
 overwrites an existing project. A repeated ID cannot produce a duplicate.
 
 For a separately approved product-note-only update, pass
@@ -148,6 +148,23 @@ the dedicated lookup endpoint. Do not combine it with technical filters or
 tolerance. Ordinary engineering selection requests remain unchanged.
 Use the dedicated endpoint for new integrations.
 
+## Configured quotation discounts (v1.6)
+
+Line `discountPercent` and request-level `globalDiscountPercent` accept 0–100.
+The overall discount applies after line discounts, including accessory subtotals.
+The effective combined discount may not exceed the lesser of the private global
+and requester-identity ceilings. The default is zero. To allow 30 percent for
+the quotation requester, set the private global ceiling to at least 30 and
+the `erman` identity's `maximum_discount_percent` to 30. Preserve lower
+limits on other identities and keep credentials in the private configuration.
+The signed draft stores effective per-item rates, including on accessories, so
+the Suite workspace and quotation print calculate the same totals. When
+appending, discounts in the request apply only to the newly submitted items.
+Discounted project writes require the server-signed quote and the exact human
+approval grant; unsigned/legacy discount writes are rejected. The current ceiling
+is checked again during project write. Existing order/status/version protections
+remain. Update the installed connector schema to expose numeric line and global
+discount fields; its existing zero-only schema is not changed by a repository deploy.
 ### Append catalog products to an existing quotation
 
 Read the target project and use its exact ID and updatedAt. In the existing
@@ -163,5 +180,5 @@ The preview contains the full quote total and the complete project. Check
 `projectWritePayload.quoteDraft.catalogAppend`, the project ID and added item
 count before requesting approval. Forward the payload unchanged through the
 usual approval, save and readback actions. An append token requires a project.
-The existing connector permission limits for discounts and orders still apply.
+The current private discount ceilings and existing order restrictions also apply to appends.
 If the project changes, read it again and obtain approval for the new preview.

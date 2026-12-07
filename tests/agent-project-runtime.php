@@ -288,6 +288,39 @@ $badCompat = $compatRequest; $badCompat['filters']['series'][] = 'AXW/ATEX';
 denied(fn() => agent_select($badCompat, 'erman', $config), 422, 'catalog mode rejects mixed technical filters');
 $badCompat = $compatRequest; $badCompat['filters']['series'] = ['catalog:invalid:cr5n'];
 denied(fn() => agent_select($badCompat, 'erman', $config), 422, 'invalid catalog mode rejected');
+// Commercial discounts are opt-in, server-signed and subject to both ceilings.
+$discountConfig = $config;
+$discountConfig['maximum_discount_percent'] = 100;
+$discountConfig['identities']['erman']['maximum_discount_percent'] = 100;
+$discountRequest = $directRequest;
+$discountRequest['project']['name'] = 'Discount regression test';
+$discountRequest['lines'][0]['discountPercent'] = 20;
+$discountRequest['globalDiscountPercent'] = 10;
+$discountIdentity = $discountConfig['identities']['erman'];
+$discountDraft = agent_quote_draft($discountRequest, 'erman', $discountIdentity, $discountConfig);
+$expectedDiscountTotal = (2 * $lookup['results'][0]['pricing']['listPrice'] * 0.8 + 3 * $accessoryLookup['results'][0]['listPrice']) * 0.9;
+check(abs($discountDraft['totals']['netTotal'] - $expectedDiscountTotal) < 0.0001, 'line and overall discounts compose correctly');
+$discountPayload = agent_project_from_draft($discountDraft, 'erman', $discountConfig);
+check((float) $discountPayload['project']['meta']['globalDiscount'] === 10.0 && (float) $discountPayload['project']['items'][0]['discountPercent'] === 28.0, 'discount fields are mapped without changing list price');
+check($discountPayload['project']['items'][0]['price'] === $directPayload['project']['items'][0]['price'], 'original catalogue price preserved');
+denied(fn()=>agent_quote_draft($discountRequest,'erman',['maximum_discount_percent'=>0],$discountConfig),403,'zero identity ceiling still enforced');
+denied(fn()=>agent_prepare_project_write($discountPayload,'erman',$config),403,'discount disabled before write by server policy');
+$unsigned = $discountPayload; unset($unsigned['quoteDraft'], $unsigned['quoteDraftSignature']);
+denied(fn()=>agent_prepare_project_write($unsigned,'erman',$discountConfig),403,'unsigned discount blocked');
+$modified = $discountPayload; $modified['project']['items'][0]['discountPercent']=30;
+denied(fn()=>agent_prepare_project_write($modified,'erman',$discountConfig),403,'discount tampering blocked');
+$lower = $discountConfig; $lower['maximum_discount_percent']=25;
+denied(fn()=>agent_quote_draft($discountRequest,'erman',$discountIdentity,$lower),403,'combined discount cannot exceed ceiling');
+$full = $discountRequest; $full['globalDiscountPercent']=100; $full['lines'][0]['discountPercent']=100;
+$free = agent_quote_draft($full,'erman',$discountIdentity,$discountConfig);
+check((float) $free['totals']['netTotal']===0.0,'100 percent discount supported');
+$badRate = $full; $badRate['globalDiscountPercent']=101;
+denied(fn()=>agent_quote_draft($badRate,'erman',$discountIdentity,$discountConfig),422,'above 100 percent rejected');
+$da = approval($discountPayload,$discountConfig,'discount-create');
+$dp = $da['approval']['payload'];
+$ds = agent_store_project_write(agent_prepare_project_write($dp,'erman',$discountConfig),$dp,$da['approvalGrant'],'erman',$discountConfig);
+$dr = agent_read_project(['requestId'=>$da['approval']['requestId']],'erman');
+check($ds['stored']===true && abs($dr['quoteDraft']['totals']['netTotal']-$expectedDiscountTotal)<0.0001,'approved discounted quote stored and read back');
 
 // Exercise the installed connector shape from catalog search through quote readback.
 $mobile = agent_catalog_lookup(['query'=>'MOB/AXD 35-2T'], 'erman', $config);
@@ -329,4 +362,30 @@ project_store_mutate(static function(array &$state) use ($base): array {
 denied(fn()=>agent_store_project_write($concurrentPrepared, $again, $concurrent['approvalGrant'], 'erman', $config), 409, 'concurrent edit checked under the project lock even for identical timestamps');
 check(agent_approval_status(['requestId'=>$concurrent['approval']['requestId']], 'erman', ['approval:request'], $config)['approval']['status'] === 'approved', 'append conflict does not consume approval');
 check($again['quoteDraft']['lines'][1] === $readAppend['quoteDraft']['lines'][1], 'second append preserves prior catalog line details');
+
+// Same quantities and prices as the LINEO workspace example. The browser
+// calculates each stored item's net amount from its own rate, exactly once.
+$lineo = [];
+foreach ([['17161', 'LINEO 125 QUIET', 1, 'c15'], ['17162', 'LINEO 150 QUIET', 2, 'c15'], ['17165', 'LINEO 250 QUIET', 3, 'c25']] as [$code,$model,$qty,$accessory]) {
+    $lookup = agent_catalog_lookup(['query'=>"VORTICE-LINEO|$code|$model|control:max"], 'erman', $discountConfig);
+    $lineo[] = ['selectionToken'=>$lookup['results'][0]['selectionToken'], 'quantity'=>$qty, 'accessories'=>[['id'=>$accessory, 'quantity'=>$qty]]];
+}
+foreach ([true,false] as $includeAccessories) {
+    $request = ['lines'=>$lineo, 'globalDiscountPercent'=>$includeAccessories ? 30 : 0];
+    if (!$includeAccessories) {
+        foreach ($request['lines'] as &$fan) { $fan['discountPercent'] = 30; }
+        unset($fan);
+    }
+    $draft = agent_quote_draft($request,'erman',$discountIdentity,$discountConfig);
+    $payload = agent_project_from_draft($draft,'erman',$discountConfig);
+    $workspaceNet = array_sum(array_map(static fn(array $row): float =>
+        $row['price'] * $row['quantity'] * (1 - $row['discountPercent'] / 100), $payload['project']['items']));
+    $expected = $includeAccessories ? 2590 : 2706.10;
+    check(abs($draft['totals']['netTotal'] - $expected) < 0.00001 && abs($workspaceNet - $expected) < 0.00001, 'LINEO quote and workspace totals agree');
+}
+$appendDiscounted = agent_project_from_draft($draft,'erman',$discountConfig,[
+    'id'=>$dr['project']['id'], 'expectedUpdatedAt'=>$dr['project']['updatedAt'], 'updateMode'=>'append-catalog'
+]);
+check(abs($appendDiscounted['quoteDraft']['totals']['netTotal'] - ($expectedDiscountTotal + $expected)) < 0.00001, 'append preserves the discounted base total');
+check(agent_prepare_project_write($appendDiscounted,'erman',$discountConfig)['project']['items'][0] === $dr['project']['items'][0], 'append keeps stored commercial terms');
 echo json_encode(['passed'=>$checks,'projects'=>count(project_store_read()['projects']),'drafts'=>count(project_store_read()['agentDrafts'])]), PHP_EOL;
