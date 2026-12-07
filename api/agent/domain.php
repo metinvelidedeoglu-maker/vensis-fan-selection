@@ -331,8 +331,36 @@ function agent_accessory_suggestions(array $model, array $catalog): array
     return array_slice($suggestions, 0, 5);
 }
 
+/**
+ * Explicit compatibility route for connectors whose schema still requires
+ * positive airflow and pressure. The 1/1 transport markers are not duties.
+ * Do not interpret them as catalog or engineering data.
+ */
+function agent_connector_catalog_request(array $request): ?array
+{
+    $filters = is_array($request['filters'] ?? null) ? $request['filters'] : [];
+    $series = agent_text_list($filters['series'] ?? null, 'filters.series');
+    $reserved = array_values(array_filter($series, static fn(string $value): bool => str_starts_with($value, 'catalog:')));
+    if (!$reserved) {
+        return null;
+    }
+    if (count($series) !== 1 || count($reserved) !== 1
+        || (float) ($request['airflowM3h'] ?? 0) !== 1.0
+        || (float) ($request['pressurePa'] ?? 0) !== 1.0
+        || !empty($filters['manufacturers']) || !empty($filters['categories'])
+        || !empty($request['tolerance'])
+        || preg_match('/^catalog:(fan|accessory):(.+)$/us', $reserved[0], $match) !== 1) {
+        throw new AgentApiException('Catalog connector mode requires a single catalog:fan: or catalog:accessory: selector, transport markers 1/1, and no other filters or tolerance.', 422);
+    }
+    return ['kind' => $match[1], 'query' => $match[2], 'limit' => $request['limit'] ?? 15];
+}
+
 function agent_select(array $request, string $identityId, array $config): array
 {
+    $catalogRequest = agent_connector_catalog_request($request);
+    if ($catalogRequest !== null) {
+        return agent_catalog_lookup($catalogRequest, $identityId, $config);
+    }
     $input = agent_selection_input($request);
     $catalog = agent_catalog();
     $bounds = [

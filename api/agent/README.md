@@ -134,3 +134,16 @@ The ChatGPT bridge must register the new read-only lookup action and
 forward its JSON to this authenticated endpoint before this functionality
 can be used from the installed plugin. Deploy only after testing and explicit
 production approval; no new credential or elevated scope is required.
+
+
+### Compatibility with the existing connector schema
+
+Until the connector registers the dedicated lookup endpoint, the authenticated
+`select.php` endpoint also accepts an explicit reserved series selector.
+Example: `{"airflowM3h":1,"pressurePa":1,"filters":{"series":["catalog:fan:AXW/ATEX 35-4M-0.18"]}}`.
+For accessories use `catalog:accessory:cr5n`. The 1/1 numbers are transport
+markers only, never written to the quote or project as operating points.
+The mode returns the same read-only catalogue response and signed tokens as
+the dedicated lookup endpoint. Do not combine it with technical filters or
+tolerance. Ordinary engineering selection requests remain unchanged.
+Use the dedicated endpoint for new integrations.

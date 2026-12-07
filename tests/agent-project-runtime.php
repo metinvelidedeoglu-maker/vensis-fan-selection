@@ -274,4 +274,18 @@ denied(fn() => agent_quote_draft($unknownAccessory, 'erman', ['maximum_discount_
 $decimalAccessory = $directRequest;
 $decimalAccessory['lines'][0]['accessories'][0]['quantity'] = 1.5;
 denied(fn() => agent_quote_draft($decimalAccessory, 'erman', ['maximum_discount_percent' => 0], $config), 422, 'fractional accessory quantity denied');
+// Existing connector schema can request explicit catalogue mode without a duty point.
+$compatRequest = ['airflowM3h' => 1, 'pressurePa' => 1, 'filters' => ['series' => ['catalog:fan:AXW/ATEX 35-4M-0.18']]];
+$compat = agent_select($compatRequest, 'erman', $config);
+check($compat['mode'] === 'read-only-catalog' && $compat['exactMatches'] === 1 && isset($compat['results'][0]['selectionToken']), 'existing selection connector exposes catalogue mode');
+$compatToken = agent_verify_selection_token($compat['results'][0]['selectionToken'], 'erman', $config, agent_catalog());
+check($compatToken['selectionMode'] === 'catalog' && $compatToken['required'] === null && $compatToken['selected'] === null, 'transport marker values never enter duty data');
+$compatAccessory = agent_select(['airflowM3h'=>1,'pressurePa'=>1,'filters'=>['series'=>['catalog:accessory:cr5n']]], 'erman', $config);
+check($compatAccessory['kind'] === 'accessory' && $compatAccessory['results'][0]['id'] === 'cr5n', 'existing connector exposes accessory lookup');
+$badCompat = $compatRequest; $badCompat['pressurePa'] = 100;
+denied(fn() => agent_select($badCompat, 'erman', $config), 422, 'catalog mode rejects actual duty parameters');
+$badCompat = $compatRequest; $badCompat['filters']['series'][] = 'AXW/ATEX';
+denied(fn() => agent_select($badCompat, 'erman', $config), 422, 'catalog mode rejects mixed technical filters');
+$badCompat = $compatRequest; $badCompat['filters']['series'] = ['catalog:invalid:cr5n'];
+denied(fn() => agent_select($badCompat, 'erman', $config), 422, 'invalid catalog mode rejected');
 echo json_encode(['passed'=>$checks,'projects'=>count(project_store_read()['projects']),'drafts'=>count(project_store_read()['agentDrafts'])]), PHP_EOL;
