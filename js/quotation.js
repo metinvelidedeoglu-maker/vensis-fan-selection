@@ -224,6 +224,14 @@
     byId('quoteProject').textContent=quotation.project?.name||'-';
     byId('quoteReference').textContent=quotation.project?.reference||'-';
     byId('quoteContact').textContent=quotation.project?.contact||'-';
+    const preparerRow=byId('quotePreparer');
+    const sofiaName='Sofia (Vensis Yapay Zekâ Ajanı)';
+    preparerRow.hidden=quotation.project?.preparedBy!==sofiaName;
+    if(!preparerRow.hidden){
+      const turkish=quotationLanguage(quotation)==='tr';
+      preparerRow.querySelector('span').textContent=turkish?'Hazırlayan':'Prepared by';
+      preparerRow.querySelector('b').textContent=turkish?sofiaName:'Sofia (Vensis AI Agent)';
+    }
     byId('quoteNumber').textContent=quotationNumber;
     setAll('[data-quote-number]',quotationNumber);
     byId('quoteDate').textContent=dateText(dateValue(quotation));

@@ -75,7 +75,7 @@ function agent_project_with_line_descriptions(array $existing, array $candidate)
 function agent_project_from_draft(array $draft, string $identityId, array $config, array $options = []): array
 {
     $snapshot = agent_draft_snapshot($draft);
-    $snapshot['preparedBy'] = agent_text($options['preparedBy'] ?? $draft['preparedBy'] ?? $identityId, 'preparedBy', 240);
+    $snapshot['preparedBy'] = agent_text($options['preparedBy'] ?? '', 'preparedBy', 240) ?: ($draft['preparedBy'] ?? $identityId);
     $sourceId = agent_text($snapshot['sourceDraftId'] ?? $snapshot['draftId'], 'draftId', 160, true);
     $providedId = $options['id'] ?? '';
     $id = $providedId === '' ? 'prj_' . substr(hash('sha256', $identityId . '|' . $sourceId), 0, 24) : project_id($providedId);
