@@ -35,7 +35,7 @@ test('project creation, legacy approval recovery, persistent quotes and guarded 
     });
     const result = JSON.parse(output);
     assert.ok(result.passed >= 58, output);
-    assert.equal(result.projects, 1);
+    assert.equal(result.projects, 2); // Original project plus the approved discount regression project.
     assert.ok(result.drafts>=2, output);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
