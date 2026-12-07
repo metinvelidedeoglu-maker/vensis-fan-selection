@@ -242,4 +242,36 @@ check(count(array_filter($fordFixed['items'], static fn(array $item): bool =>
     && $item['image'] === 'assets/products/AXD-ATEX.webp'
     && $item['safetyWarning'] === ''
 )) === 10, 'Ford repair restores descriptive titles and catalogue images without unverified ATEX text');
+// Direct catalogue mode does not invent a duty point or bypass engineering gates.
+$lookup = agent_catalog_lookup(['query' => 'AXW/ATEX 35-4M-0.18'], 'erman', $config);
+check($lookup['exactMatches'] === 1 && isset($lookup['results'][0]['selectionToken']), 'exact eligible catalogue model returns a signed token');
+$partial = agent_catalog_lookup(['query' => 'AXW/ATEX'], 'erman', $config);
+check($partial['total'] > 1 && !isset($partial['results'][0]['selectionToken']), 'partial catalogue lookup cannot yield a token');
+$blockedModel = array_values(array_filter($catalog['models'], static fn(array $m): bool => ($m['verification']['status'] ?? '') === 'needs_engineering_review'))[0];
+$blockedLookup = agent_catalog_lookup(['query' => $blockedModel['id']], 'erman', $config);
+check($blockedLookup['exactMatches'] === 1 && !isset($blockedLookup['results'][0]['selectionToken']), 'engineering-review model cannot yield a catalogue token');
+$accessoryLookup = agent_catalog_lookup(['kind' => 'accessory', 'query' => 'cr5n'], 'erman', $config);
+check($accessoryLookup['exactMatches'] === 1 && $accessoryLookup['results'][0]['compatibilityStatus'] === 'review-required', 'accessory lookup is catalogued but not compatibility approved');
+$directRequest = ['project' => ['name' => 'Catalog mode test'], 'lines' => [[
+    'selectionToken' => $lookup['results'][0]['selectionToken'], 'quantity' => 2,
+    'accessories' => [['id' => $accessoryLookup['results'][0]['id'], 'quantity' => 3]],
+]]];
+$directDraft = agent_quote_draft($directRequest, 'erman', ['maximum_discount_percent' => 0], $config);
+check($directDraft['lines'][0]['requiredDuty'] === null && $directDraft['lines'][0]['selectedDuty'] === null, 'catalogue draft contains no invented duty');
+check(abs($directDraft['totals']['netTotal'] - (2 * $lookup['results'][0]['pricing']['listPrice'] + 3 * $accessoryLookup['results'][0]['listPrice'])) < 0.0001, 'fan and accessory totals use server catalog prices');
+$directPayload = agent_project_from_draft($directDraft, 'erman', $config);
+$di = $directPayload['project']['items'];
+check(count($di) === 2 && $di[0]['mode'] === 'catalog' && $di[0]['required'] === null && $di[0]['selected'] === null, 'direct product maps to catalog mode');
+check($di[1]['parentItemKey'] === $di[0]['itemKey'] && $di[1]['productType'] === 'accessory' && $di[1]['quantity'] === 3 && $di[1]['compatibilityStatus'] === 'review-required', 'accessory parent, quantity and review status survive normalization');
+check(agent_payload_hash(agent_prepare_project_write(json_decode(json_encode($directPayload), true), 'erman', $config)['project']['items']) === agent_payload_hash($di), 'signed catalog and accessory draft survives JSON transport');
+$tampered = $directPayload;
+$tampered['project']['items'][1]['parentItemKey'] = 'another-line';
+denied(fn() => agent_prepare_project_write($tampered, 'erman', $config), 403, 'accessory parent tampering');
+denied(fn() => agent_quote_draft($directRequest, 'other_user', ['maximum_discount_percent' => 0], $config), 422, 'catalogue token identity binding');
+$unknownAccessory = $directRequest;
+$unknownAccessory['lines'][0]['accessories'][0]['id'] = 'not-a-catalog-accessory';
+denied(fn() => agent_quote_draft($unknownAccessory, 'erman', ['maximum_discount_percent' => 0], $config), 422, 'unlisted accessory denied');
+$decimalAccessory = $directRequest;
+$decimalAccessory['lines'][0]['accessories'][0]['quantity'] = 1.5;
+denied(fn() => agent_quote_draft($decimalAccessory, 'erman', ['maximum_discount_percent' => 0], $config), 422, 'fractional accessory quantity denied');
 echo json_encode(['passed'=>$checks,'projects'=>count(project_store_read()['projects']),'drafts'=>count(project_store_read()['agentDrafts'])]), PHP_EOL;

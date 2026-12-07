@@ -17,7 +17,7 @@ function agent_project_item_identity(array $item): array
 {
     return array_intersect_key($item, array_flip([
         'id', 'productKey', 'model', 'quantity', 'price', 'priceCurrency',
-        'discountPercent', 'required',
+        'discountPercent', 'required', 'parentItemKey', 'mode', 'productType',
     ]));
 }
 
@@ -80,11 +80,10 @@ function agent_project_from_draft(array $draft, string $identityId, array $confi
     $id = $providedId === '' ? 'prj_' . substr(hash('sha256', $identityId . '|' . $sourceId), 0, 24) : project_id($providedId);
     $items = [];
     foreach ($snapshot['lines'] as $index => $line) {
-        if (($line['accessories'] ?? []) !== []) {
-            throw new AgentApiException('Accessory project storage requires a separately reviewed item mapping.', 422);
-        }
+        $parentKey = 'line-' . ($index + 1);
+        $catalogSelection = ($line['selectionMode'] ?? 'selection') === 'catalog';
         $items[] = [
-            'itemKey' => 'line-' . ($index + 1), 'mode' => 'selection', 'productType' => 'fan',
+            'itemKey' => $parentKey, 'mode' => $catalogSelection ? 'catalog' : 'selection', 'productType' => 'fan',
             'id' => $line['modelId'], 'productKey' => $line['productKey'],
             'model' => $line['model'], 'manufacturer' => $line['manufacturer'],
             'series' => ($line['seriesTitle'] ?? '') ?: $line['series'], 'seriesCode' => $line['series'],
@@ -92,8 +91,8 @@ function agent_project_from_draft(array $draft, string $identityId, array $confi
             'description' => $line['description'] ?? '',
             'quantity' => $line['quantity'], 'price' => $line['listUnitPrice'], 'priceCurrency' => $line['currency'],
             'discountPercent' => $line['discountPercent'],
-            'required' => ['q' => $line['requiredDuty']['airflowM3h'], 'p' => $line['requiredDuty']['pressurePa']],
-            'selected' => ['q' => $line['selectedDuty']['airflowM3h'], 'p' => $line['selectedDuty']['pressurePa']],
+            'required' => $catalogSelection ? null : ['q' => $line['requiredDuty']['airflowM3h'], 'p' => $line['requiredDuty']['pressurePa']],
+            'selected' => $catalogSelection ? null : ['q' => $line['selectedDuty']['airflowM3h'], 'p' => $line['selectedDuty']['pressurePa']],
             'nominalAirflow' => $line['technical']['nominalAirflowM3h'] ?? 0,
             'noise' => $line['technical']['soundDbA'] ?? 0,
             'safetyWarning' => $line['technical']['safetyWarning'] ?? '',
@@ -101,6 +100,19 @@ function agent_project_from_draft(array $draft, string $identityId, array $confi
             'current' => $line['motor']['currentA'], 'voltage' => $line['motor']['voltage'],
             'frequency' => $line['motor']['frequency'],
         ];
+        foreach ($line['accessories'] ?? [] as $accessoryIndex => $accessory) {
+            $items[] = [
+                'itemKey' => $parentKey . '-accessory-' . ($accessoryIndex + 1),
+                'parentItemKey' => $parentKey, 'mode' => 'accessory', 'productType' => 'accessory',
+                'id' => $accessory['id'], 'model' => $accessory['model'],
+                'manufacturer' => $accessory['manufacturer'],
+                'series' => $accessory['category'], 'category' => $accessory['category'],
+                'description' => $accessory['specs'],
+                'compatibilityStatus' => 'review-required',
+                'quantity' => $accessory['quantity'], 'price' => $accessory['listUnitPrice'],
+                'priceCurrency' => $accessory['currency'], 'discountPercent' => 0,
+            ];
+        }
     }
     $name = $snapshot['project']['name'];
     $project = project_record([
