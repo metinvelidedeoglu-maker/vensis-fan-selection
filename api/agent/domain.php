@@ -349,10 +349,10 @@ function agent_connector_catalog_request(array $request): ?array
         || (float) ($request['pressurePa'] ?? 0) !== 1.0
         || !empty($filters['manufacturers']) || !empty($filters['categories'])
         || !empty($request['tolerance'])
-        || preg_match('/^catalog:(fan|accessory):(.+)$/us', $reserved[0], $match) !== 1) {
-        throw new AgentApiException('Catalog connector mode requires a single catalog:fan: or catalog:accessory: selector, transport markers 1/1, and no other filters or tolerance.', 422);
+        || preg_match('/^catalog:(fan|accessory|append-fan):(.+)$/us', $reserved[0], $match) !== 1) {
+        throw new AgentApiException('Catalog connector mode requires a single catalog:fan:, catalog:accessory: or catalog:append-fan: selector, transport markers 1/1, and no other filters or tolerance.', 422);
     }
-    return ['kind' => $match[1], 'query' => $match[2], 'limit' => $request['limit'] ?? 15];
+    return ['kind' => $match[1] === 'append-fan' ? 'fan' : $match[1], 'appendToProject' => $match[1] === 'append-fan', 'query' => $match[2], 'limit' => $request['limit'] ?? 15];
 }
 
 function agent_select(array $request, string $identityId, array $config): array
@@ -468,6 +468,7 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
     $identityCeiling = isset($identity['maximum_discount_percent']) ? (float) $identity['maximum_discount_percent'] : $globalCeiling;
     $discountCeiling = max(0.0, min($globalCeiling, $identityCeiling));
     $draftLines = [];
+    $appendRequested = false;
     $total = 0.0;
     $currency = '';
     $warnings = ['Draft only: no customer communication, project write, order creation or price-policy change was performed. These actions may be submitted for separate approval.'];
@@ -482,6 +483,7 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
             throw new AgentApiException('A selected model requires engineering review and cannot enter a quotation draft.', 409);
         }
         $catalogSelection = ($payload['selectionMode'] ?? 'selection') === 'catalog';
+        $appendRequested = $appendRequested || !empty($payload['appendToProject']);
         if ($catalogSelection) {
             $warnings[] = 'Catalog model selected by code. No operating point or technical suitability has been verified.';
         }
@@ -575,6 +577,7 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
         'preparedBy' => $identityId,
         'createdAt' => gmdate('c'),
         'approvalRequired' => true,
+        ...($appendRequested ? ['appendToProject' => true] : []),
         'commercialLimits' => ['maximumDiscountPercent' => $discountCeiling, 'priceSource' => 'server catalog list price'],
         'project' => $draftPayload['project'],
         'customer' => $draftPayload['customer'],
@@ -602,12 +605,19 @@ function agent_catalog_lookup(array $request, string $identityId, array $config)
     if (!in_array($kind, ['fan', 'accessory'], true)) {
         throw new AgentApiException('kind must be fan or accessory.', 422);
     }
+    $append = $request['appendToProject'] ?? false;
+    if (!is_bool($append) || ($append && $kind !== 'fan')) {
+        throw new AgentApiException('appendToProject requires a fan lookup.', 422);
+    }
     $query = agent_text($request['query'] ?? null, 'query', 240, true);
     $limit = (int) agent_number($request['limit'] ?? 15, 'limit', 1, 25);
     $catalog = agent_catalog();
     $source = $kind === 'fan' ? $catalog['models'] : ($catalog['accessories']['items'] ?? []);
     $normalize = static fn(string $value): string => strtolower(trim(preg_replace('/\\s+/', ' ', $value)));
     $needle = $normalize($query);
+    // Permit reordered code components in suggestions only. Tokens still require
+    // one exact model or stable ID, including its ATEX and motor variant.
+    $codeParts = preg_split('/[^a-z0-9]+/', $needle, -1, PREG_SPLIT_NO_EMPTY);
     $matches = [];
     $exact = [];
     foreach ($source as $item) {
@@ -618,7 +628,9 @@ function agent_catalog_lookup(array $request, string $identityId, array $config)
         $keys = array_map($normalize, $keys);
         if (in_array($needle, $keys, true)) {
             $exact[] = $item;
-        } elseif (str_contains($normalize(implode(' ', array_merge($keys, [
+        } elseif (($kind === 'fan' && count($codeParts) > 1
+            && !array_diff($codeParts, preg_split('/[^a-z0-9]+/', $normalize((string) $item['model']), -1, PREG_SPLIT_NO_EMPTY)))
+            || str_contains($normalize(implode(' ', array_merge($keys, [
             (string) ($item['series'] ?? ''), (string) ($item['category'] ?? ''),
             (string) ($item['manufacturer'] ?? ''), (string) ($item['specs'] ?? ''),
         ]))), $needle)) {
@@ -649,7 +661,7 @@ function agent_catalog_lookup(array $request, string $identityId, array $config)
             $now = time();
             $row['selectionToken'] = agent_selection_token([
                 'v' => 1, 'sub' => $identityId, 'modelId' => $item['id'],
-                'catalog' => $catalog['sourceHash'], 'selectionMode' => 'catalog',
+                'catalog' => $catalog['sourceHash'], 'selectionMode' => 'catalog', 'appendToProject' => $append,
                 'required' => null, 'selected' => null, 'iat' => $now,
                 'exp' => $now + (int) $config['selection_token_ttl_seconds'],
             ], $config);

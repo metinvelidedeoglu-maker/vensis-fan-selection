@@ -8,6 +8,9 @@ $request = agent_request_json(262144);
 $result = agent_quote_draft($request, $auth['id'], $auth['identity'], $auth['config']);
 try {
     $result['projectWritePayload'] = agent_project_from_draft($result, $auth['id'], $auth['config'], $request['project'] ?? []);
+    if (isset($result['projectWritePayload']['quoteDraft']['catalogAppend'])) {
+        $result = array_replace($result, $result['projectWritePayload']['quoteDraft']);
+    }
 } catch (EditApiException $error) {
     throw new AgentApiException($error->getMessage(), $error->httpStatus);
 }

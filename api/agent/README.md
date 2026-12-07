@@ -147,3 +147,21 @@ The mode returns the same read-only catalogue response and signed tokens as
 the dedicated lookup endpoint. Do not combine it with technical filters or
 tolerance. Ordinary engineering selection requests remain unchanged.
 Use the dedicated endpoint for new integrations.
+
+### Append catalog products to an existing quotation
+
+Read the target project and use its exact ID and updatedAt. In the existing
+ChatGPT connector, look up the model using the series selector
+`catalog:append-fan:AXD 35-2T-0.37` with the same 1/1 transport markers.
+A partial match only lists candidates. Repeat with the exact chosen code or
+stable ID. The dedicated lookup endpoint accepts `appendToProject: true`.
+Submit the new lines to the usual draft action with the existing project ID
+and expectedUpdatedAt. New API clients may instead use normal catalog tokens
+and the explicit project updateMode `append-catalog`.
+
+The preview contains the full quote total and the complete project. Check
+`projectWritePayload.quoteDraft.catalogAppend`, the project ID and added item
+count before requesting approval. Forward the payload unchanged through the
+usual approval, save and readback actions. An append token requires a project.
+The existing connector permission limits for discounts and orders still apply.
+If the project changes, read it again and obtain approval for the new preview.
