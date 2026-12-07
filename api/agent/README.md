@@ -108,3 +108,29 @@ Deploy only after review, server test and explicit production approval, then
 provision the new reporting scope in the PRIVATE agent configuration and
 register the endpoint as a connector action. Updating this repository alone
 does not deploy the service or extend the installed ChatGPT connector.
+
+
+## Catalog model and accessory lookup (v1.5)
+
+The authenticated POST `catalog-lookup.php` endpoint uses the existing
+`fan:select` permission. Request `{"kind":"fan","query":"AXW/ATEX 35-4M-0.18"}`
+for a direct model choice, or `{"kind":"accessory","query":"cr5n"}` for a
+catalogue accessory. Partial or ambiguous matches provide candidates only;
+repeat lookup with an exact stable ID to select a specific eligible model.
+A unique eligible exact model yields a short-lived, identity- and
+catalog-bound token. It creates a commercial catalogue draft without
+asserting a calculated duty point or technical suitability. Existing
+engineering-review, unpriced and catalog-only blocks remain in place.
+
+The quote endpoint continues to accept accessories by catalog ID and
+whole-number total quantity for that fan line. Project drafts preserve the
+accessory as its own item, linked by parentItemKey to the fan. Prices and
+currency come from the server catalog; compatibility remains review-required.
+Missing catalog products or accessories must not be invented, substituted
+or priced from an old email. The separate exact-payload approval and
+single-use grant are still required.
+
+The ChatGPT bridge must register the new read-only lookup action and
+forward its JSON to this authenticated endpoint before this functionality
+can be used from the installed plugin. Deploy only after testing and explicit
+production approval; no new credential or elevated scope is required.
