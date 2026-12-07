@@ -73,7 +73,7 @@ test('agent API keeps Erman separate and least-privileged',()=>{
   assert.match(projectWrite,/'executed'\s*=>\s*true/);
   assert.match(projectWrite,/cannot create or change orders/);
   assert.match(projectWrite,/only save a draft project/);
-  assert.match(projectWrite,/cannot apply (?:a global|an item) discount/);
+  assert.match(projectWrite,/Discounts require a server-signed quotation draft/);
   assert.match(domain,/hash_hmac\('sha256'/);
   assert.match(domain,/quoteEligible/);
   assert.match(domain,/approvalRequired'\s*=>\s*true/);

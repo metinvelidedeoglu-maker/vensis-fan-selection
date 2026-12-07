@@ -153,13 +153,32 @@ Use the dedicated endpoint for new integrations.
 Line `discountPercent` and request-level `globalDiscountPercent` accept 0–100.
 The overall discount applies after line discounts, including accessory subtotals.
 The effective combined discount may not exceed the lesser of the private global
-and requester-identity ceilings. Defaults remain zero. Metin has explicitly
-approved a 100 percent ceiling for the Vensis quotation workflow on 2026-12-07;
-activate it by setting both `maximum_discount_percent` values to 100 in the
-private server configuration for the authorized requester only. Do not commit
-private configuration or secrets. Other identities retain their configured limits.
+and requester-identity ceilings. The default is zero. To allow 30 percent for
+the quotation requester, set the private global ceiling to at least 30 and
+the `erman` identity's `maximum_discount_percent` to 30. Preserve lower
+limits on other identities and keep credentials in the private configuration.
+The signed draft stores effective per-item rates, including on accessories, so
+the Suite workspace and quotation print calculate the same totals. When
+appending, discounts in the request apply only to the newly submitted items.
 Discounted project writes require the server-signed quote and the exact human
 approval grant; unsigned/legacy discount writes are rejected. The current ceiling
 is checked again during project write. Existing order/status/version protections
 remain. Update the installed connector schema to expose numeric line and global
 discount fields; its existing zero-only schema is not changed by a repository deploy.
+### Append catalog products to an existing quotation
+
+Read the target project and use its exact ID and updatedAt. In the existing
+ChatGPT connector, look up the model using the series selector
+`catalog:append-fan:AXD 35-2T-0.37` with the same 1/1 transport markers.
+A partial match only lists candidates. Repeat with the exact chosen code or
+stable ID. The dedicated lookup endpoint accepts `appendToProject: true`.
+Submit the new lines to the usual draft action with the existing project ID
+and expectedUpdatedAt. New API clients may instead use normal catalog tokens
+and the explicit project updateMode `append-catalog`.
+
+The preview contains the full quote total and the complete project. Check
+`projectWritePayload.quoteDraft.catalogAppend`, the project ID and added item
+count before requesting approval. Forward the payload unchanged through the
+usual approval, save and readback actions. An append token requires a project.
+The current private discount ceilings and existing order restrictions also apply to appends.
+If the project changes, read it again and obtain approval for the new preview.

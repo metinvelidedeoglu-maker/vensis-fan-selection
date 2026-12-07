@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Load Project Cloud before the Agent exception handler.
 require_once dirname(__DIR__) . '/projects/bootstrap.php';
 require_once __DIR__ . '/approval.php';
+require_once __DIR__ . '/project-append.php';
 
 function agent_draft_snapshot(array $draft): array
 {
@@ -110,7 +111,7 @@ function agent_project_from_draft(array $draft, string $identityId, array $confi
                 'description' => $accessory['specs'],
                 'compatibilityStatus' => 'review-required',
                 'quantity' => $accessory['quantity'], 'price' => $accessory['listUnitPrice'],
-                'priceCurrency' => $accessory['currency'], 'discountPercent' => 0,
+                'priceCurrency' => $accessory['currency'], 'discountPercent' => $accessory['discountPercent'] ?? 0,
             ];
         }
     }
@@ -125,6 +126,12 @@ function agent_project_from_draft(array $draft, string $identityId, array $confi
         'items' => $items,
     ]);
     $updateMode = agent_text($options['updateMode'] ?? '', 'project.updateMode', 80);
+    if (!empty($draft['appendToProject']) || $updateMode === 'append-catalog') {
+        if ($providedId === '' || !in_array($updateMode, ['', 'append-catalog'], true)) {
+            throw new AgentApiException('Catalog append requires an existing project and cannot be combined with a repair.', 422);
+        }
+        return agent_catalog_append_payload($snapshot, $project, $options, $identityId, $config);
+    }
     if ($providedId !== '' && $updateMode !== '') {
         if (!in_array($updateMode, ['catalog-presentation', 'line-description'], true)) {
             throw new AgentApiException('Project update mode is invalid.', 422);
@@ -221,14 +228,18 @@ function agent_prepare_project_write(array $payload, string $identityId, array $
         if ($updateMode !== '' && ($operation !== 'update' || !in_array($updateMode, ['catalog-presentation', 'line-description'], true))) {
             throw new AgentApiException('Project update mode is invalid.', 422);
         }
+        $isAppend = isset($payload['quoteDraft']['catalogAppend']);
+        if ($isAppend && ($operation !== 'update' || $updateMode !== '')) {
+            throw new AgentApiException('Catalog append proof requires an update.', 422);
+        }
         $isRestrictedUpdate = $operation === 'update' && in_array($updateMode, ['catalog-presentation', 'line-description'], true);
         if (($project['meta']['orders'] ?? []) !== []) {
             throw new AgentApiException('Project approval cannot create or change orders.', 403);
         }
-        if (!$isRestrictedUpdate && $project['status'] !== 'draft') {
+        if (!$isRestrictedUpdate && !$isAppend && $project['status'] !== 'draft') {
             throw new AgentApiException('Project approval can only save a draft project.', 403);
         }
-        if ($isRestrictedUpdate && !in_array($project['status'], ['draft', 'quoted'], true)) {
+        if (($isRestrictedUpdate || $isAppend) && !in_array($project['status'], ['draft', 'quoted'], true)) {
             throw new AgentApiException('Restricted project updates are limited to draft or quoted projects.', 403);
         }
         $globalDiscount = (float) $project['meta']['globalDiscount'];
@@ -240,13 +251,19 @@ function agent_prepare_project_write(array $payload, string $identityId, array $
         $ceiling = agent_discount_ceiling($config['identities'][$identityId] ?? [], $config);
         agent_assert_discount_ceiling(0, $globalDiscount, $ceiling);
         foreach ($project['items'] as $item) {
-            agent_assert_discount_ceiling((float) ($item['discountPercent'] ?? 0), $globalDiscount, $ceiling);
+            agent_assert_discount_ceiling((float) ($item['discountPercent'] ?? 0), 0, $ceiling);
         }
         if (isset($payload['quoteDraft'])) {
             $snapshot = $payload['quoteDraft'];
             if (!is_array($snapshot) || !is_string($payload['quoteDraftSignature'] ?? null)
                 || !hash_equals(hash_hmac('sha256', $identityId . '|' . agent_payload_hash($snapshot), (string) $config['signing_key']), $payload['quoteDraftSignature'])) {
                 throw new AgentApiException('Quotation draft signature is invalid.', 403);
+            }
+            if ($isAppend) {
+                $stored = agent_read_project(['projectId' => $project['id']], $identityId)['project'];
+                agent_validate_catalog_append($payload, $stored, $project);
+                $payload['project'] = $project;
+                return $payload;
             }
             $options = ['preparedBy' => $snapshot['preparedBy']];
             if (($payload['operation'] ?? '') === 'update') {
@@ -290,8 +307,12 @@ function agent_store_project_write(array $prepared, array $originalPayload, stri
         if (is_array($existing)) {
             $updateMode = (string) ($prepared['updateMode'] ?? '');
             $isRestrictedUpdate = $operation === 'update' && in_array($updateMode, ['catalog-presentation', 'line-description'], true);
-            if ((!$isRestrictedUpdate && ($existing['status'] ?? '') !== 'draft')
-                || ($isRestrictedUpdate && !in_array($existing['status'] ?? '', ['draft', 'quoted'], true))
+            $isAppend = isset($prepared['quoteDraft']['catalogAppend']);
+            if ($isAppend) {
+                agent_validate_catalog_append($prepared, $existing, $project);
+            }
+            if ((!$isRestrictedUpdate && !$isAppend && ($existing['status'] ?? '') !== 'draft')
+                || (($isRestrictedUpdate || $isAppend) && !in_array($existing['status'] ?? '', ['draft', 'quoted'], true))
                 || ($existing['meta']['orders'] ?? []) !== []
                 || ((!isset($prepared['quoteDraft']) || !isset($prepared['quoteDraftSignature']))
                     && ((float) ($existing['meta']['globalDiscount'] ?? 0) !== 0.0

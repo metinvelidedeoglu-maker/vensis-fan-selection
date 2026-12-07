@@ -349,10 +349,10 @@ function agent_connector_catalog_request(array $request): ?array
         || (float) ($request['pressurePa'] ?? 0) !== 1.0
         || !empty($filters['manufacturers']) || !empty($filters['categories'])
         || !empty($request['tolerance'])
-        || preg_match('/^catalog:(fan|accessory):(.+)$/us', $reserved[0], $match) !== 1) {
-        throw new AgentApiException('Catalog connector mode requires a single catalog:fan: or catalog:accessory: selector, transport markers 1/1, and no other filters or tolerance.', 422);
+        || preg_match('/^catalog:(fan|accessory|append-fan):(.+)$/us', $reserved[0], $match) !== 1) {
+        throw new AgentApiException('Catalog connector mode requires a single catalog:fan:, catalog:accessory: or catalog:append-fan: selector, transport markers 1/1, and no other filters or tolerance.', 422);
     }
-    return ['kind' => $match[1], 'query' => $match[2], 'limit' => $request['limit'] ?? 15];
+    return ['kind' => $match[1] === 'append-fan' ? 'fan' : $match[1], 'appendToProject' => $match[1] === 'append-fan', 'query' => $match[2], 'limit' => $request['limit'] ?? 15];
 }
 
 function agent_select(array $request, string $identityId, array $config): array
@@ -460,13 +460,19 @@ function agent_accessory_by_id(array $catalog, string $id): array
 function agent_discount_ceiling(array $identity, array $config): float
 {
     $global = (float) ($config['maximum_discount_percent'] ?? 0);
-    $local = (float) ($identity['maximum_discount_percent'] ?? $global);
+    $local = (float) ($identity['maximum_discount_percent'] ?? 0);
     return max(0.0, min(100.0, $global, $local));
+}
+
+// Suite applies the percentage stored on each item once, including in print.
+function agent_effective_discount(float $line, float $global): float
+{
+    return round($line + $global - $line * $global / 100, 10);
 }
 
 function agent_assert_discount_ceiling(float $line, float $global, float $ceiling): void
 {
-    $effective = 100 * (1 - (1 - $line / 100) * (1 - $global / 100));
+    $effective = agent_effective_discount($line, $global);
     if (max($line, $global, $effective) > $ceiling + 1e-9) {
         throw new AgentApiException('Discount exceeds this identity\'s approved ceiling.', 403);
     }
@@ -483,6 +489,7 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
     $globalDiscount = agent_number($request['globalDiscountPercent'] ?? 0, 'globalDiscountPercent', 0, 100);
     agent_assert_discount_ceiling(0, $globalDiscount, $discountCeiling);
     $draftLines = [];
+    $appendRequested = false;
     $total = 0.0;
     $currency = '';
     $warnings = ['Draft only: no customer communication, project write, order creation or price-policy change was performed. These actions may be submitted for separate approval.'];
@@ -497,6 +504,7 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
             throw new AgentApiException('A selected model requires engineering review and cannot enter a quotation draft.', 409);
         }
         $catalogSelection = ($payload['selectionMode'] ?? 'selection') === 'catalog';
+        $appendRequested = $appendRequested || !empty($payload['appendToProject']);
         if ($catalogSelection) {
             $warnings[] = 'Catalog model selected by code. No operating point or technical suitability has been verified.';
         }
@@ -513,7 +521,8 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
             throw new AgentApiException('A quotation draft cannot mix currencies.', 422);
         }
         $currency = $lineCurrency;
-        $netUnit = $price * (1 - $discount / 100);
+        $effectiveDiscount = agent_effective_discount($discount, $globalDiscount);
+        $netUnit = $price * (1 - $effectiveDiscount / 100);
         $lineTotal = $netUnit * $quantity;
         $total += $lineTotal;
         $draftLine = [
@@ -521,7 +530,7 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
             'model' => $model['model'], 'manufacturer' => $model['manufacturer'],
             'series' => $model['series'], 'seriesTitle' => $model['seriesTitle'], 'image' => $model['image'],
             'description' => $description,
-            'quantity' => $quantity, 'listUnitPrice' => $price, 'discountPercent' => $discount,
+            'quantity' => $quantity, 'listUnitPrice' => $price, 'discountPercent' => $effectiveDiscount,
             'netUnitPrice' => $netUnit, 'lineTotal' => $lineTotal, 'currency' => $currency,
             'requiredDuty' => $catalogSelection ? null : $payload['required'],
             'selectedDuty' => $catalogSelection ? null : $payload['selected'],
@@ -550,13 +559,14 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
             if ($accessoryCurrency !== $currency || $accessoryPrice <= 0) {
                 throw new AgentApiException('Accessory price or currency is unavailable.', 409);
             }
-            $accessoryTotal = $accessoryPrice * $accessoryQuantity;
+            $accessoryNet = $accessoryPrice * (1 - $globalDiscount / 100);
+            $accessoryTotal = $accessoryNet * $accessoryQuantity;
             $total += $accessoryTotal;
             $draftLine['accessories'][] = [
                 'id' => $accessory['id'], 'model' => $accessory['model'], 'category' => $accessory['category'],
                 'manufacturer' => $accessory['manufacturer'], 'specs' => $accessory['specs'],
                 'quantity' => $accessoryQuantity, 'listUnitPrice' => $accessoryPrice,
-                'discountPercent' => 0, 'lineTotal' => $accessoryTotal, 'currency' => $currency,
+                'discountPercent' => $globalDiscount, ...($globalDiscount > 0 ? ['netUnitPrice' => $accessoryNet] : []), 'lineTotal' => $accessoryTotal, 'currency' => $currency,
                 'compatibilityStatus' => 'review-required',
             ];
             $warnings[] = 'Accessory compatibility is not approved automatically: ' . $accessory['model'];
@@ -583,7 +593,6 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
     // Preserve legacy zero-discount draft identifiers.
     if ($globalDiscount > 0) {
         $draftPayload['globalDiscountPercent'] = $globalDiscount;
-        $draftPayload['total'] = $total * (1 - $globalDiscount / 100);
     }
     $draftId = 'draft_' . substr(hash_hmac('sha256', json_encode($draftPayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), (string) $config['signing_key']), 0, 24);
     return [
@@ -593,13 +602,14 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
         'preparedBy' => $identityId,
         'createdAt' => gmdate('c'),
         'approvalRequired' => true,
+        ...($appendRequested ? ['appendToProject' => true] : []),
         'commercialLimits' => ['maximumDiscountPercent' => $discountCeiling, 'priceSource' => 'server catalog list price'],
         'project' => $draftPayload['project'],
         'customer' => $draftPayload['customer'],
         'notes' => $draftPayload['notes'],
         'lines' => $draftLines,
         'globalDiscountPercent' => $globalDiscount,
-        'totals' => ['currency' => $currency, 'netTotal' => $total * (1 - $globalDiscount / 100)],
+        'totals' => ['currency' => $currency, 'netTotal' => $total],
         'warnings' => array_values(array_unique($warnings)),
         'approvalRequestOptions' => [
             'endpoint' => '/api/agent/approval-request.php',
@@ -621,12 +631,19 @@ function agent_catalog_lookup(array $request, string $identityId, array $config)
     if (!in_array($kind, ['fan', 'accessory'], true)) {
         throw new AgentApiException('kind must be fan or accessory.', 422);
     }
+    $append = $request['appendToProject'] ?? false;
+    if (!is_bool($append) || ($append && $kind !== 'fan')) {
+        throw new AgentApiException('appendToProject requires a fan lookup.', 422);
+    }
     $query = agent_text($request['query'] ?? null, 'query', 240, true);
     $limit = (int) agent_number($request['limit'] ?? 15, 'limit', 1, 25);
     $catalog = agent_catalog();
     $source = $kind === 'fan' ? $catalog['models'] : ($catalog['accessories']['items'] ?? []);
     $normalize = static fn(string $value): string => strtolower(trim(preg_replace('/\\s+/', ' ', $value)));
     $needle = $normalize($query);
+    // Permit reordered code components in suggestions only. Tokens still require
+    // one exact model or stable ID, including its ATEX and motor variant.
+    $codeParts = preg_split('/[^a-z0-9]+/', $needle, -1, PREG_SPLIT_NO_EMPTY);
     $matches = [];
     $exact = [];
     foreach ($source as $item) {
@@ -637,7 +654,9 @@ function agent_catalog_lookup(array $request, string $identityId, array $config)
         $keys = array_map($normalize, $keys);
         if (in_array($needle, $keys, true)) {
             $exact[] = $item;
-        } elseif (str_contains($normalize(implode(' ', array_merge($keys, [
+        } elseif (($kind === 'fan' && count($codeParts) > 1
+            && !array_diff($codeParts, preg_split('/[^a-z0-9]+/', $normalize((string) $item['model']), -1, PREG_SPLIT_NO_EMPTY)))
+            || str_contains($normalize(implode(' ', array_merge($keys, [
             (string) ($item['series'] ?? ''), (string) ($item['category'] ?? ''),
             (string) ($item['manufacturer'] ?? ''), (string) ($item['specs'] ?? ''),
         ]))), $needle)) {
@@ -668,7 +687,7 @@ function agent_catalog_lookup(array $request, string $identityId, array $config)
             $now = time();
             $row['selectionToken'] = agent_selection_token([
                 'v' => 1, 'sub' => $identityId, 'modelId' => $item['id'],
-                'catalog' => $catalog['sourceHash'], 'selectionMode' => 'catalog',
+                'catalog' => $catalog['sourceHash'], 'selectionMode' => 'catalog', 'appendToProject' => $append,
                 'required' => null, 'selected' => null, 'iat' => $now,
                 'exp' => $now + (int) $config['selection_token_ttl_seconds'],
             ], $config);
