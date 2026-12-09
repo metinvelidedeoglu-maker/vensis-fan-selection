@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/projects/bootstrap.php';
 require_once __DIR__ . '/approval.php';
 require_once __DIR__ . '/project-append.php';
+require_once __DIR__ . '/quotation-conversion.php';
 
 function agent_draft_snapshot(array $draft): array
 {
@@ -203,6 +204,9 @@ function agent_prepare_project_write(array $payload, string $identityId, array $
         throw new AgentApiException('payload.project must contain the exact approved project.', 422);
     }
     try {
+        if (($payload['convertToQuotation'] ?? false) === true) {
+            return agent_prepare_quotation_conversion($payload, $identityId);
+        }
         if (!array_key_exists('items', $source) && isset($source['model'])) {
             if (($source['orders'] ?? []) !== [] || ($source['meta']['orders'] ?? []) !== []
                 || (float) ($source['globalDiscount'] ?? $source['meta']['globalDiscount'] ?? 0) !== 0.0
@@ -296,6 +300,9 @@ function agent_store_project_write(array $prepared, array $originalPayload, stri
         $existing = $state['projects'][$id] ?? null;
         if (($state['tombstones'][$id] ?? '') !== '') {
             throw new AgentApiException('A deleted project cannot be restored by this connector.', 409);
+        }
+        if (($prepared['convertToQuotation'] ?? false) === true) {
+            return agent_store_quotation_conversion($state, $prepared, $originalPayload, $token, $identityId, $config, $grant);
         }
         $operation = $prepared['operation'] ?? 'save';
         if ($operation === 'create' && is_array($existing)) {

@@ -392,4 +392,19 @@ $appendDiscounted = agent_project_from_draft($draft,'erman',$discountConfig,[
 ]);
 check(abs($appendDiscounted['quoteDraft']['totals']['netTotal'] - ($expectedDiscountTotal + $expected)) < 0.00001, 'append preserves the discounted base total');
 check(agent_prepare_project_write($appendDiscounted,'erman',$discountConfig)['project']['items'][0] === $dr['project']['items'][0], 'append keeps stored commercial terms');
+$before = agent_read_project(['projectId'=>$dr['project']['id']], 'erman');
+$convert = ['operation'=>'update','convertToQuotation'=>true,'project'=>['id'=>$before['project']['id'],'status'=>'quoted'],
+    'expectedUpdatedAt'=>$before['project']['updatedAt']];
+denied(fn()=>agent_prepare_project_write($convert, 'other', $discountConfig),404,'conversion requires project visibility');
+$extra = $convert; $extra['project']['items'] = [];
+denied(fn()=>agent_prepare_project_write($extra,'erman',$discountConfig),422,'conversion rejects line edits');
+$stale = $convert; $stale['expectedUpdatedAt'] = '2024-01-01T00:00:00.000Z';
+denied(fn()=>agent_prepare_project_write($stale,'erman',$discountConfig),409,'conversion rejects stale version');
+$approved = approval($convert,$discountConfig,'convert-project');
+$exact = $approved['approval']['payload'];
+$converted = agent_store_project_write(agent_prepare_project_write($exact,'erman',$discountConfig),$exact,$approved['approvalGrant'],'erman',$discountConfig);
+$after = agent_read_project(['requestId'=>$converted['approvalRequestId']], 'erman');
+check($after['project']['status']==='quoted' && preg_match('/^VNS-[0-9]{6}-[0-9]{6}(-[0-9]+)?$/',$after['project']['meta']['lastQuotationNumber'])===1,'project receives a persistent Suite number');
+check($before['project']['items']===$after['project']['items'] && $before['quoteDraft']===$after['quoteDraft'],'conversion preserves all stored items and commercial data');
+denied(fn()=>agent_prepare_project_write($exact,'erman',$discountConfig),409,'repeat conversion cannot issue a second number');
 echo json_encode(['passed'=>$checks,'projects'=>count(project_store_read()['projects']),'drafts'=>count(project_store_read()['agentDrafts'])]), PHP_EOL;
