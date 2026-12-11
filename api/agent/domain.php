@@ -28,6 +28,8 @@ function agent_catalog(): array
     $catalog = agent_catalog_add_axd_35_4m($catalog);
     require_once __DIR__ . '/catalog-vitlo-axf-f300-codes.php';
     $catalog = agent_catalog_vitlo_axf_f300_codes($catalog);
+    require_once __DIR__ . '/catalog-simflekstpvc-addition.php';
+    $catalog = agent_catalog_add_simflekstpvc_black_05($catalog);
     return $catalog;
 }
 function agent_number(mixed $value, string $field, float $minimum, float $maximum): float

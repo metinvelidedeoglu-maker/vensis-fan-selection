@@ -13,7 +13,10 @@ const committedRaw=execFileSync('git',['show','HEAD:api/agent/catalog-v1.json'],
 const committed=JSON.parse(committedRaw);
 const compiled=JSON.parse(fs.readFileSync('api/agent/catalog-v1.json','utf8'));
 assert.equal(compiled.schemaVersion,committed.schemaVersion);
-assert.deepEqual(compiled.accessories,committed.accessories);
+// The approved flexible duct is loaded by the live PHP catalogue overlay.
+const duct = {id:'simflekstpvc-black-05',model:'SIMFLEKSTPVC BLACK 05 (0.5mm)',category:'Esnek Hava Kanalı',manufacturer:'',price:40,specs:'Birim: metre • 0,5 mm • Kelepçe dahil • Liste fiyatı: 40 EUR/m',sourcePage:''};
+const expectedAccessories = committed.accessories.items.some(item=>item.id===duct.id) ? committed.accessories : {...committed.accessories,items:[...committed.accessories.items,duct]};
+assert.deepEqual(compiled.accessories,expectedAccessories,'Only the approved flexible duct accessory may be added.');
 assert.equal(compiled.models.length,committed.models.length+2,'Only the two audited runtime models may be added');
 const additions=compiled.models.filter(m=>m.productKey===modelId);
 assert.equal(additions.length,1,'AXW 35-2T-0.37 must be added exactly once');
@@ -73,4 +76,4 @@ assert.deepEqual(axdNew[0].selectionPoints,axdBase.selectionPoints);
 execFileSync('php',['-l','api/agent/catalog-axd-35-4m-addition.php'],{encoding:'utf8'});
 const axdPhp="require 'api/agent/catalog-axd-35-4m-addition.php'; $catalog=json_decode(stream_get_contents(STDIN),true,256,JSON_THROW_ON_ERROR); $full=agent_catalog_add_axd_35_4m($catalog); if ($full !== agent_catalog_add_axd_35_4m($full)) exit(1); $new=array_pop($full['models']); if ($full['models'] !== $catalog['models']) exit(2); unset($new['verification']['derivation']); echo json_encode($new,JSON_THROW_ON_ERROR);";
 assert.deepEqual(JSON.parse(execFileSync('php',['-r',axdPhp],{encoding:'utf8',input:committedRaw,maxBuffer:6*1024*1024})),axdNew[0]);
-console.log('PASS: only the two audited AXW/AXD additions and F300 names differ; existing models/accessories and PHP agent parity verified.');
+console.log('PASS: only the two audited AXW/AXD additions and F300 names differ; existing models, approved duct addition and PHP agent parity verified.');

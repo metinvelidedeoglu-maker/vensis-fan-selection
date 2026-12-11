@@ -71,7 +71,8 @@
       {id:'fc102-45',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC102P45K',category:'Frekans İnverteri',manufacturer:'VLT',price:5436,specs:'45 kW • 380 V • 90 A',sourcePage:59},
       {id:'fc102-p55k',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC102P55K',category:'Frekans İnverteri',manufacturer:'VLT',price:6549,specs:'55 kW • 380 V • 106 A',sourcePage:59},
       {id:'fc102-p75k',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC102P75K',category:'Frekans İnverteri',manufacturer:'VLT',price:7187,specs:'75 kW • 380 V • 147 A',sourcePage:59},
-      {id:'fc102-90',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC102P90K',category:'Frekans İnverteri',manufacturer:'VLT',price:9072,specs:'90 kW • 380 V • 177 A',sourcePage:59}
+      {id:'fc102-90',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC102P90K',category:'Frekans İnverteri',manufacturer:'VLT',price:9072,specs:'90 kW • 380 V • 177 A',sourcePage:59},
+      {"id":"simflekstpvc-black-05","model":"SIMFLEKSTPVC BLACK 05 (0.5mm)","category":"Esnek Hava Kanalı","manufacturer":"","price":40,"specs":"Birim: metre • 0,5 mm • Kelepçe dahil • Liste fiyatı: 40 EUR/m","sourceNote":"Metin onaylı fiyat (11.12.2026)"}
     ]
   };
 })(typeof globalThis!=='undefined'?globalThis:this);
