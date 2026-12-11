@@ -1,0 +1,22 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {execFileSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..');
+require('../data/accessories-catalog.js');
+const id='simflekstpvc-black-05';
+const source=globalThis.VensisAccessoriesCatalog.items.filter(x=>x.id===id);
+test('approved duct catalogue price, unit and unique ID agree with live agent overlay',()=>{
+  assert.equal(source.length,1);
+  const x=source[0];
+  assert.equal(x.price,40);assert.match(x.specs,/Birim: metre/);
+  const expected={id:x.id,model:x.model,category:x.category,manufacturer:x.manufacturer,price:x.price,specs:x.specs,sourcePage:''};
+  const baseline={schemaVersion:1,sourceHash:'a'.repeat(64),models:[{id:'unchanged'}],accessories:{currency:'EUR',items:[{id:'existing',price:15}]}};
+  const php="require 'api/agent/catalog-simflekstpvc-addition.php'; $base=json_decode(stream_get_contents(STDIN),true,256,JSON_THROW_ON_ERROR); $next=agent_catalog_add_simflekstpvc_black_05($base); if ($next!==agent_catalog_add_simflekstpvc_black_05($next)) exit(1); echo json_encode($next,JSON_THROW_ON_ERROR);";
+  const result=JSON.parse(execFileSync('php',['-r',php],{cwd:root,input:JSON.stringify(baseline),encoding:'utf8'}));
+  assert.deepEqual(result.models,baseline.models);
+  assert.deepEqual(result.accessories.items,[...baseline.accessories.items,expected]);
+  assert.match(result.sourceHash,/^[0-9a-f]{64}$/);assert.notEqual(result.sourceHash,baseline.sourceHash);
+  assert.match(fs.readFileSync(path.join(root,'api/agent/domain.php'),'utf8'),/agent_catalog_add_simflekstpvc_black_05\(\$catalog\)/);
+});
