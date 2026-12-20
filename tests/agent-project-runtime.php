@@ -452,4 +452,21 @@ $appendPayload=agent_project_from_draft($appendManual,'erman',$discountConfig,[
 check($appendPayload['quoteDraft']['catalogAppend']['addedItemCount']===1 && count($appendPayload['project']['items'])===count($after['project']['items'])+1,'manual-only append preview');
 check(agent_prepare_project_write($appendPayload,'erman',$discountConfig)['project']['items'][0]===$after['project']['items'][0],'manual append preserves existing lines');
 check(count(project_store_read()['projects'])===2, 'manual draft tests created no additional projects');
+
+// Project-specific quotation notes are signed, normalized and stored on the
+// project; previously signed drafts without the feature marker remain valid.
+$noteReq=$req; $noteReq['notes']="CFD analizi sonucunda nihai yerleşim belirlenecektir.\nŞaft tel kafesleri hariçtir.";
+$noteDraft=agent_quote_draft($noteReq,'erman',$discountIdentity,$discountConfig);
+$notePayload=agent_project_from_draft($noteDraft,'erman',$discountConfig);
+check($notePayload['project']['meta']['quotationNote']===$noteReq['notes'],'project note is mapped with line breaks');
+check(agent_prepare_project_write(json_decode(json_encode($notePayload),true),'erman',$discountConfig)['project']['meta']['quotationNote']===$noteReq['notes'],'signed note survives JSON and normalization');
+$bad=$notePayload; $bad['project']['meta']['quotationNote']='changed';
+denied(fn()=>agent_prepare_project_write($bad,'erman',$discountConfig),403,'tampered project note blocked');
+$legacyNote=$noteDraft; unset($legacyNote['projectQuotationNote']);
+check(!isset(agent_project_from_draft($legacyNote,'erman',$discountConfig)['project']['meta']['quotationNote']),'backward compatibility for previous signed drafts');
+$noteAppend=$appendReq; $noteAppend['notes']=$noteReq['notes'];
+$noteAddition=agent_quote_draft($noteAppend,'erman',$discountIdentity,$discountConfig);
+$noteUpdate=agent_project_from_draft($noteAddition,'erman',$discountConfig,[
+    'id'=>$after['project']['id'],'expectedUpdatedAt'=>$after['project']['updatedAt']]);
+check(agent_prepare_project_write($noteUpdate,'erman',$discountConfig)['project']['meta']['quotationNote']===$noteReq['notes'],'explicit append note is bound to signed project');
 echo json_encode(['passed'=>$checks,'projects'=>count(project_store_read()['projects']),'drafts'=>count(project_store_read()['agentDrafts'])]), PHP_EOL;

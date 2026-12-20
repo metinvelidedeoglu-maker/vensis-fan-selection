@@ -82,6 +82,7 @@
       globalDiscount:Math.min(100,Math.max(0,Number(source.globalDiscount)||0)),
       status:cleanStatus(source.status),
       lastQuotationNumber:cleanText(source.lastQuotationNumber),
+      ...(Object.prototype.hasOwnProperty.call(source,'quotationNote')?{quotationNote:cleanText(source.quotationNote)}:{}),
       orders:(Array.isArray(source.orders)?source.orders:[]).filter(order=>order&&typeof order==='object').slice(0,100).map(normalizeOrder)
     };
   }

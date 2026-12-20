@@ -210,3 +210,13 @@ expectedUpdatedAt; existing append status, version and approval guards apply.
 No project is saved by the draft action. The separate exact-payload human
 approval and one-use grant remain mandatory for any write. Deploy only after
 review, server test and explicit production approval.
+
+
+## Project-specific quotation note
+Supply `notes` in a new quote draft to persist an additional project-level note
+in the signed project metadata. The Suite quotation editor appends it to the
+standard Teklif Notu text when converting the project; unchanged reusable
+settings and other projects retain their own notes. Explicit nonempty notes on
+a signed catalog append update that project's additional note. Omitting notes
+on an append preserves the stored note. Earlier signed draft payloads and
+projects without this field remain compatible. The approval gate is unchanged.

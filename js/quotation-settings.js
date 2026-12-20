@@ -203,6 +203,15 @@
     }
     return localize(merge(turkishSettings(format),custom(DEFAULTS,overrides)),lang);
   }
+  // Keep the reusable settings untouched; the additional note belongs to this project only.
+  function forProject(format,note,lang=language()){
+    const settings=forFormat(format,lang);
+    const extra=String(note??'').trim();
+    if(extra){
+      settings.summary.quotationNote=[settings.summary.quotationNote,extra].filter(Boolean).join('\n\n');
+    }
+    return settings;
+  }
   function write(value){
     const normalized=localize(merge(DEFAULTS,value||{}));
     localStorage.setItem(KEY,JSON.stringify(normalized));
@@ -341,12 +350,12 @@
       if(quotation){
         if(quotation.outputLanguage==='en'||quotation.outputLanguage==='tr')return;
         const format=window.VensisQuotationFormats?.detect?.(quotation.items||[],quotation.format||'auto')||'fan';
-        quotation.settings=forFormat(format);quotation.resolvedFormat=format;localStorage.setItem(ACTIVE_KEY,JSON.stringify(quotation));
+        quotation.settings=forProject(format,quotation.project?.quotationNote);quotation.resolvedFormat=format;localStorage.setItem(ACTIVE_KEY,JSON.stringify(quotation));
       }
     }catch{}
   });
   window.addEventListener('storage',event=>{if(event.key===KEY)fillForm(read())});
-  window.VensisQuotationSettings={key:KEY,defaults:clone(DEFAULTS),defaultsFor,applyFormat,localize,read,forFormat,write,fillForm,collectForm,saveFromForm};
+  window.VensisQuotationSettings={key:KEY,defaults:clone(DEFAULTS),defaultsFor,applyFormat,localize,read,forFormat,forProject,write,fillForm,collectForm,saveFromForm};
   mount();
   window.addEventListener('vensis-language-changed',()=>{
     if(!document.getElementById('quotationSettingsPanel'))return;
