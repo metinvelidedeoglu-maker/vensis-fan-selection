@@ -11,7 +11,7 @@ function agent_draft_snapshot(array $draft): array
 {
     return array_intersect_key($draft, array_flip([
         'draftId', 'status', 'preparedBy', 'createdAt', 'project', 'customer',
-        'notes', 'lines', 'totals', 'sourceDraftId', 'globalDiscountPercent',
+        'notes', 'lines', 'totals', 'sourceDraftId', 'globalDiscountPercent', 'projectQuotationNote',
     ]));
 }
 
@@ -134,6 +134,7 @@ function agent_project_from_draft(array $draft, string $identityId, array $confi
         'meta' => [
             'name' => $name, 'reference' => $snapshot['project']['reference'] ?: $snapshot['customer']['name'],
             'contact' => $snapshot['project']['contact'] ?: $snapshot['customer']['contact'],
+            ...(!empty($snapshot['projectQuotationNote']) ? ['quotationNote' => $snapshot['notes']] : []),
             'preparedBy' => $snapshot['preparedBy'], 'status' => 'draft', 'globalDiscount' => $snapshot['globalDiscountPercent'] ?? 0, 'orders' => [],
         ],
         'items' => $items,
