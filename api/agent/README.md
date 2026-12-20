@@ -9,7 +9,7 @@ This API is deliberately separate from Edit Mode, Project Cloud and Customer Clo
 - `approval:request` lets Erman request one exact `project.write`, `customer.write`, `order.write`, `quotation.send` or `quotation.publish` action. Creating or reading a request never executes it.
 - `approval:review` belongs to a separate reviewer identity. It can inspect the exact payload and approve or reject it; the requester cannot review their own request.
 - Approval produces a short-lived HMAC-signed grant bound to the requester, action and canonical payload hash. A future write/send connector must atomically consume that one-use grant before performing the exact operation.
-- Prices come from the server catalog. Callers cannot replace list prices.
+- Catalog prices come from the server catalog. Callers cannot replace catalog list prices. Explicit non-catalog manual project lines are separate, signed and subject to the same human approval.
 - The default and example discount ceiling is zero. A higher ceiling must be explicitly approved and configured outside the repository.
 - Models marked `needs_engineering_review` are excluded from selection and cannot enter a draft.
 - Accessory matches are suggestions marked `review-required`; they are never treated as technically approved.
@@ -182,3 +182,31 @@ count before requesting approval. Forward the payload unchanged through the
 usual approval, save and readback actions. An append token requires a project.
 The current private discount ceilings and existing order restrictions also apply to appends.
 If the project changes, read it again and obtain approval for the new preview.
+
+
+## Project-only manual quotation lines
+
+Manual non-fan equipment or service rows (e.g. an automation panel) are independent
+of catalog products and fan accessories, with an explicit project-specific EUR
+unit price. They use the existing custom non-fan project item format, not a
+catalog ID. Never use manual lines to replace a catalog item's list price or to
+represent an unverified fan selection. Manual prices are user-provided, not
+catalog prices. They do not change the shared catalog.
+
+New API clients may submit a line containing
+`{"manual":{"model":"OTMS – Otopark otomasyon panosu","unitPrice":13092,"currency":"EUR"},"quantity":1,"discountPercent":0,"description":"1 sistem"}`.
+The installed connector may transport the very same explicit manual descriptor
+as `selectionToken: "manual-line:{\"model\":\"OTMS – Otopark otomasyon panosu\",\"unitPrice\":13092,\"currency\":\"EUR\"}"`.
+This reserved input is not a fan selection token; the server validates it as a
+manual item and signs the resulting exact quote and project payload. Fan lines
+continue to require valid signed selection tokens with catalog prices. Manual
+lines accept no linked accessories and support EUR only. Quantity, line and
+request-level discounts, currency consistency and the configured discount
+ceiling are checked. For a fixed net price use zero line and global discount.
+Submit a manual row after all fan rows to make it the last quotation line.
+For an append to an existing project, use `manual.appendToProject: true` (also
+available in the reserved JSON descriptor) and the read-back project ID and
+expectedUpdatedAt; existing append status, version and approval guards apply.
+No project is saved by the draft action. The separate exact-payload human
+approval and one-use grant remain mandatory for any write. Deploy only after
+review, server test and explicit production approval.
