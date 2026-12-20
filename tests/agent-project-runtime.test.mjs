@@ -1,4 +1,5 @@
 import test from 'node:test';
+import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { mkdtempSync, cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -38,4 +39,21 @@ test('project creation, legacy approval recovery, persistent quotes and guarded 
     assert.equal(result.projects, 2); // Original project plus the approved discount regression project.
     assert.ok(result.drafts>=2, output);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('project quotation note stays separate from reusable settings and prints once', () => {
+  const storage = new Map();
+  const document = { documentElement:{lang:'tr'}, querySelector:()=>null, getElementById:()=>null, addEventListener:()=>{} };
+  const window = { addEventListener:()=>{} };
+  const localStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)};
+  vm.runInNewContext(readFileSync(resolve('js/quotation-settings.js'),'utf8'),{window,document,localStorage});
+  const settings=window.VensisQuotationSettings;
+  const baseline=settings.forFormat('fan','tr').summary.quotationNote;
+  const note='CFD analizi\nTel kafesleri hariçtir.';
+  assert.equal(settings.forProject('fan',note,'tr').summary.quotationNote,baseline+'\n\n'+note);
+  assert.equal(settings.forProject('fan','','tr').summary.quotationNote,baseline);
+  assert.equal(settings.forFormat('fan','tr').summary.quotationNote,baseline);
+  assert.equal(settings.forProject('fan',note,'tr').summary.quotationNote.split(note).length,2);
+  assert.match(readFileSync(resolve('js/project.js'),'utf8'),/forProject\?\.\(resolvedFormat,meta\.quotationNote\)/);
+  assert.match(readFileSync(resolve('js/quotation.js'),'utf8'),/escapeHtml\(summary\.quotationNote/);
 });
