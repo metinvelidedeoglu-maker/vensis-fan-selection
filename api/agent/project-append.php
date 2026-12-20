@@ -71,6 +71,10 @@ function agent_catalog_append_payload(array $draft, array $addition, array $opti
     }
 
     $project = $stored;
+    // A nonempty note on an explicit append is part of the signed full result.
+    if (!empty($draft['projectQuotationNote'])) {
+        $project['meta']['quotationNote'] = $draft['notes'];
+    }
     $used = array_fill_keys(array_column($stored['items'], 'itemKey'), true);
     $keys = [];
     $counter = 0;
@@ -92,7 +96,7 @@ function agent_catalog_append_payload(array $draft, array $addition, array $opti
     $snapshot['draftId'] = 'draft_' . substr(hash('sha256', $baseHash . '|' . $draft['draftId']), 0, 24);
     $snapshot['project'] = ['name' => $stored['name'], 'reference' => $stored['reference'], 'contact' => $stored['contact']];
     $snapshot['customer'] = $previous['customer'] ?? $draft['customer'];
-    $snapshot['notes'] = $previous['notes'] ?? $draft['notes'];
+    $snapshot['notes'] = !empty($draft['projectQuotationNote']) ? $draft['notes'] : ($stored['meta']['quotationNote'] ?? $previous['notes'] ?? $draft['notes']);
     $snapshot['lines'] = array_merge($savedLines, $draft['lines']);
     $snapshot['totals']['netTotal'] += $baseTotal;
     $snapshot['catalogAppend'] = [
