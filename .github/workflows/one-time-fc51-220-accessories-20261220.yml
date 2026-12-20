@@ -1,0 +1,71 @@
+name: Add approved FC-51 220V accessories
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/one-time-fc51-220-accessories-20261220.yml'
+permissions:
+  contents: write
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apply small audited accessory additions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("data/accessories-catalog.js")
+          s=p.read_text(encoding='utf-8')
+          a="      {id:'fc51-220-055',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC-51 - 220V - 0,55kW Frekans İnverteri',category:'Frekans İnverteri',manufacturer:'VLT',price:475,specs:'220 V • 0,55 kW',sourcePage:34},"
+          b="      {id:'fc51-220-055',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC-51 - 220V - 0,55kW Frekans İnverteri',category:'Frekans İnverteri',manufacturer:'VLT',price:475,specs:'220 V • 0,55 kW',sourcePage:34},\n      {id:'fc51-220-075',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC-51 - 220V - 0,75kW Frekans İnverteri',category:'Frekans İnverteri',manufacturer:'VLT',price:500,specs:'220 V • 0,75 kW',sourcePage:''},\n      {id:'fc51-220-150',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC-51 - 220V - 1,5kW Frekans İnverteri',category:'Frekans İnverteri',manufacturer:'VLT',price:600,specs:'220 V • 1,5 kW',sourcePage:''},"
+          assert s.count(a)==1, str(p)
+          p.write_text(s.replace(a,b),encoding='utf-8')
+          p=Path("api/agent/domain.php")
+          s=p.read_text(encoding='utf-8')
+          a="    $catalog = agent_catalog_add_simflekstpvc_black_05($catalog);\n    return $catalog;"
+          b="    $catalog = agent_catalog_add_simflekstpvc_black_05($catalog);\n    require_once __DIR__ . '/catalog-fc51-220-addition.php';\n    $catalog = agent_catalog_add_fc51_220($catalog);\n    return $catalog;"
+          assert s.count(a)==1, str(p)
+          p.write_text(s.replace(a,b),encoding='utf-8')
+          p=Path("tests/axw-derived-agent-snapshot.mjs")
+          s=p.read_text(encoding='utf-8')
+          a="assert.deepEqual(compiled.accessories,expectedAccessories,'Only the approved flexible duct accessory may be added.');"
+          b="const approvedFC51 = [\n  {\n    \"id\": \"fc51-220-075\",\n    \"model\": \"FC-51 - 220V - 0,75kW Frekans İnverteri\",\n    \"category\": \"Frekans İnverteri\",\n    \"manufacturer\": \"VLT\",\n    \"price\": 500,\n    \"specs\": \"220 V • 0,75 kW\",\n    \"sourcePage\": \"\"\n  },\n  {\n    \"id\": \"fc51-220-150\",\n    \"model\": \"FC-51 - 220V - 1,5kW Frekans İnverteri\",\n    \"category\": \"Frekans İnverteri\",\n    \"manufacturer\": \"VLT\",\n    \"price\": 600,\n    \"specs\": \"220 V • 1,5 kW\",\n    \"sourcePage\": \"\"\n  }\n];\nconst itemsWithFC51 = [...expectedAccessories.items];\nlet fc51Anchor = 'fc51-220-055';\nfor (const row of approvedFC51) {\n  if (!itemsWithFC51.some(item=>item.id===row.id)) {\n    const index = itemsWithFC51.findIndex(item=>item.id===fc51Anchor);\n    itemsWithFC51.splice(index<0?itemsWithFC51.length:index+1,0,row);\n  }\n  fc51Anchor=row.id;\n}\nassert.deepEqual(compiled.accessories,{...expectedAccessories,items:itemsWithFC51},'Only approved duct and FC-51 accessories may be added.');"
+          assert s.count(a)==1, str(p)
+          p.write_text(s.replace(a,b),encoding='utf-8')
+          p=Path("tests/cr-agent-snapshot-equivalence.mjs")
+          s=p.read_text(encoding='utf-8')
+          a="assert.deepEqual(compiled.accessories,expectedAccessories,'Only the approved flexible duct accessory may be added.');"
+          b="const approvedFC51 = [\n  {\n    \"id\": \"fc51-220-075\",\n    \"model\": \"FC-51 - 220V - 0,75kW Frekans İnverteri\",\n    \"category\": \"Frekans İnverteri\",\n    \"manufacturer\": \"VLT\",\n    \"price\": 500,\n    \"specs\": \"220 V • 0,75 kW\",\n    \"sourcePage\": \"\"\n  },\n  {\n    \"id\": \"fc51-220-150\",\n    \"model\": \"FC-51 - 220V - 1,5kW Frekans İnverteri\",\n    \"category\": \"Frekans İnverteri\",\n    \"manufacturer\": \"VLT\",\n    \"price\": 600,\n    \"specs\": \"220 V • 1,5 kW\",\n    \"sourcePage\": \"\"\n  }\n];\nconst itemsWithFC51 = [...expectedAccessories.items];\nlet fc51Anchor = 'fc51-220-055';\nfor (const row of approvedFC51) {\n  if (!itemsWithFC51.some(item=>item.id===row.id)) {\n    const index = itemsWithFC51.findIndex(item=>item.id===fc51Anchor);\n    itemsWithFC51.splice(index<0?itemsWithFC51.length:index+1,0,row);\n  }\n  fc51Anchor=row.id;\n}\nassert.deepEqual(compiled.accessories,{...expectedAccessories,items:itemsWithFC51},'Only approved duct and FC-51 accessories may be added.');"
+          assert s.count(a)==1, str(p)
+          p.write_text(s.replace(a,b),encoding='utf-8')
+          p=Path("api/agent/catalog-fc51-220-addition.php")
+          assert not p.exists(), str(p)
+          p.write_text("<?php\ndeclare(strict_types=1);\n\n// Metin-approved catalogue prices, 2026-12-20.\n// Keep in sync with data/accessories-catalog.js until the agent snapshot is rebuilt.\nfunction agent_catalog_add_fc51_220(array $catalog): array\n{\n    if (!is_array($catalog['accessories']['items'] ?? null) ||\n        strtoupper((string) ($catalog['accessories']['currency'] ?? '')) !== 'EUR') {\n        throw new AgentApiException('Accessory catalogue is unavailable or has an unexpected currency.', 503);\n    }\n    $additions = [\n        [\n            'id' => 'fc51-220-075',\n            'model' => 'FC-51 - 220V - 0,75kW Frekans İnverteri',\n            'category' => 'Frekans İnverteri',\n            'manufacturer' => 'VLT',\n            'price' => 500,\n            'specs' => '220 V • 0,75 kW',\n            'sourcePage' => '',\n        ],\n        [\n            'id' => 'fc51-220-150',\n            'model' => 'FC-51 - 220V - 1,5kW Frekans İnverteri',\n            'category' => 'Frekans İnverteri',\n            'manufacturer' => 'VLT',\n            'price' => 600,\n            'specs' => '220 V • 1,5 kW',\n            'sourcePage' => '',\n        ],\n    ];\n    $anchor = 'fc51-220-055';\n    foreach ($additions as $new) {\n        $id = $new['id'];\n        $ids = array_column($catalog['accessories']['items'], 'id');\n        if (!in_array($id, $ids, true)) {\n            $index = array_search($anchor, $ids, true);\n            $offset = $index === false ? count($ids) : $index + 1;\n            array_splice($catalog['accessories']['items'], $offset, 0, [$new]);\n            $catalog['sourceHash'] = hash('sha256', (string) ($catalog['sourceHash'] ?? '') . \"\\0\" . $id . \"\\0\" . json_encode($new, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));\n        }\n        $anchor = $id;\n    }\n    return $catalog;\n}\n",encoding='utf-8')
+          p=Path("tests/fc51-220-accessory.test.cjs")
+          assert not p.exists(), str(p)
+          p.write_text("const test=require('node:test');\nconst assert=require('node:assert/strict');\nconst fs=require('node:fs');\nconst path=require('node:path');\nconst {execFileSync}=require('node:child_process');\nconst root=path.resolve(__dirname,'..');\nrequire('../data/accessories-catalog.js');\nconst approved=[\n  {\n    \"id\": \"fc51-220-075\",\n    \"model\": \"FC-51 - 220V - 0,75kW Frekans İnverteri\",\n    \"category\": \"Frekans İnverteri\",\n    \"manufacturer\": \"VLT\",\n    \"price\": 500,\n    \"specs\": \"220 V • 0,75 kW\",\n    \"sourcePage\": \"\"\n  },\n  {\n    \"id\": \"fc51-220-150\",\n    \"model\": \"FC-51 - 220V - 1,5kW Frekans İnverteri\",\n    \"category\": \"Frekans İnverteri\",\n    \"manufacturer\": \"VLT\",\n    \"price\": 600,\n    \"specs\": \"220 V • 1,5 kW\",\n    \"sourcePage\": \"\"\n  }\n];\nconst source=globalThis.VensisAccessoriesCatalog;\nconst php=\"require 'api/agent/catalog-fc51-220-addition.php'; $base=json_decode(stream_get_contents(STDIN),true,256,JSON_THROW_ON_ERROR); $next=agent_catalog_add_fc51_220($base); if ($next!==agent_catalog_add_fc51_220($next)) exit(1); echo json_encode($next,JSON_THROW_ON_ERROR);\";\nfunction overlay(base){return JSON.parse(execFileSync('php',['-r',php],{cwd:root,input:JSON.stringify(base),encoding:'utf8'}));}\ntest('approved FC-51 source rows, pricing, model names, image and order',()=>{\n  assert.equal(source.currency,'EUR');\n  for(const expected of approved){\n    const rows=source.items.filter(x=>x.id===expected.id);\n    assert.equal(rows.length,1);\n    const {image,...row}=rows[0];\n    assert.equal(image,'assets/accessories/danfoss-vlt-drive.jpg');\n    assert.deepEqual(row,expected);\n  }\n  const start=source.items.findIndex(x=>x.id==='fc51-220-055');\n  assert.ok(start>=0);\n  assert.deepEqual(source.items.slice(start+1,start+3).map(x=>x.id),approved.map(x=>x.id));\n});\ntest('PHP overlay matches source, preserves existing rows, and is idempotent',()=>{\n  const before={id:'fc51-220-055',price:475};\n  const after={id:'unrelated',price:20};\n  const baseline={schemaVersion:1,sourceHash:'a'.repeat(64),models:[{id:'unchanged'}],accessories:{currency:'EUR',items:[before,after]}};\n  const result=overlay(baseline);\n  assert.deepEqual(result.models,baseline.models);\n  assert.deepEqual(result.accessories.items,[before,...approved,after]);\n  assert.match(result.sourceHash,/^[0-9a-f]{64}$/);\n  assert.notEqual(result.sourceHash,baseline.sourceHash);\n  assert.deepEqual(overlay(result),result);\n  const partial={...baseline,accessories:{currency:'EUR',items:[before,approved[0],after]}};\n  assert.deepEqual(overlay(partial).accessories.items,[before,...approved,after]);\n  const domain=fs.readFileSync(path.join(root,'api/agent/domain.php'),'utf8');\n  assert.match(domain,/catalog-fc51-220-addition\\.php/);\n  assert.match(domain,/agent_catalog_add_fc51_220\\(\\$catalog\\)/);\n});\n",encoding='utf-8')
+          PY
+      - name: Verify source and PHP overlay
+        run: |
+          php -l api/agent/domain.php
+          php -l api/agent/catalog-fc51-220-addition.php
+          node --test tests/fc51-220-accessory.test.cjs tests/simflekstpvc-accessory.test.cjs
+          node --check tests/axw-derived-agent-snapshot.mjs
+          node --check tests/cr-agent-snapshot-equivalence.mjs
+          git diff --check
+          git diff --exit-code -- api/agent/catalog-v1.json
+      - name: Commit only audited catalogue files
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/accessories-catalog.js api/agent/domain.php tests/axw-derived-agent-snapshot.mjs tests/cr-agent-snapshot-equivalence.mjs api/agent/catalog-fc51-220-addition.php tests/fc51-220-accessory.test.cjs
+          git rm '.github/workflows/one-time-fc51-220-accessories-20261220.yml'
+          git diff --cached --exit-code -- api/agent/catalog-v1.json
+          git diff --cached --stat
+          git commit -m 'Add approved FC-51 220V 0.75 and 1.5 kW accessories'
+          git push origin HEAD:main
