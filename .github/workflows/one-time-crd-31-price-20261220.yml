@@ -1,0 +1,69 @@
+name: Apply approved CRD 31-2T-2 price
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/one-time-crd-31-price-20261220.yml'
+permissions:
+  contents: write
+jobs:
+  price:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Update only the approved existing model
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const f='data/ventilation-catalog.js';
+          const id='MATRIX-CRD|CRD 31-2T-2';
+          const before=fs.readFileSync(f,'utf8');
+          const needle='"id":"MATRIX-CRD|CRD 31-2T-2","seriesId":"CRD","model":"CRD 31-2T-2","display":"CRD 31-2T-2","catalogOnly":false,"description":null,"pole":2,"pricing":{"listPrice":null,"currency":"EUR"';
+          assert.equal(before.split(needle).length,2);
+          const after=before.replace(needle,needle.replace('"listPrice":null','"listPrice":900'));
+          const parse=s=>JSON.parse(s.slice(s.indexOf('={')+1).trim().replace(/;$/,''));
+          const original=parse(before), next=parse(after);
+          const matches=original.models.filter(m=>m.id===id);
+          assert.equal(matches.length,1);
+          assert.equal(matches[0].pricing.listPrice,null);
+          assert.equal(matches[0].pricing.currency,'EUR');
+          matches[0].pricing.listPrice=900;
+          assert.deepEqual(next,original);
+          fs.writeFileSync(f,after);
+          NODE
+          node scripts/build-agent-catalog.mjs
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          const path='api/agent/catalog-v1.json';
+          const old=JSON.parse(execFileSync('git',['show','HEAD:'+path],{encoding:'utf8',maxBuffer:20*1024*1024}));
+          const next=JSON.parse(fs.readFileSync(path,'utf8'));
+          const rows=old.models.filter(m=>m.productKey==='MATRIX-CRD|CRD 31-2T-2');
+          assert.equal(rows.length,1);
+          assert.equal(rows[0].pricing.listPrice,0);
+          assert.equal(rows[0].pricing.currency,'EUR');
+          rows[0].pricing.listPrice=900;
+          // The already-approved duct is present in the accessory source but may not yet be in the generated snapshot.
+          const duct={id:'simflekstpvc-black-05',model:'SIMFLEKSTPVC BLACK 05 (0.5mm)',category:'Esnek Hava Kanalı',manufacturer:'',price:40,specs:'Birim: metre • 0,5 mm • Kelepçe dahil • Liste fiyatı: 40 EUR/m',sourcePage:''};
+          if(!old.accessories.items.some(item=>item.id===duct.id))old.accessories.items.push(duct);
+          assert.match(next.sourceHash,/^[0-9a-f]{64}$/);
+          assert.notEqual(next.sourceHash,old.sourceHash);
+          old.sourceHash=next.sourceHash;
+          assert.deepEqual(next,old);
+          assert.deepEqual(execFileSync('git',['diff','--name-only'],{encoding:'utf8'}).trim().split('\n').sort(),['api/agent/catalog-v1.json','data/ventilation-catalog.js']);
+          NODE
+          node --test tests/unified-ventilation.test.cjs tests/ventilation-routes.test.cjs tests/cr-atex-pricing.test.cjs
+      - name: Commit catalog and remove one-time workflow
+        run: |
+          git config user.name 'Vensis Build Bot'
+          git config user.email 'actions@users.noreply.github.com'
+          git rm .github/workflows/one-time-crd-31-price-20261220.yml
+          git add data/ventilation-catalog.js api/agent/catalog-v1.json
+          git commit -m 'Set Vitlo CRD 31-2T-2 list price to EUR 900'
+          git push origin HEAD:main
