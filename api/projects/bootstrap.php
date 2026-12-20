@@ -421,6 +421,7 @@ function project_record(mixed $value): array
             'globalDiscount' => $globalDiscount,
             'status' => $status,
             'lastQuotationNumber' => $lastQuotationNumber,
+            ...(array_key_exists('quotationNote', $metaSource) ? ['quotationNote' => project_text($metaSource['quotationNote'], 'quotationNote', 5000, true)] : []),
             'orders' => $orders,
         ],
         'items' => $items,
