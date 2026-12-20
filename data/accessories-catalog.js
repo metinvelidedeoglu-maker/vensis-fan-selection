@@ -35,6 +35,8 @@
 
       {id:'fc51-220-037',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC-51 - 220V - 0,37kW Frekans İnverteri',category:'Frekans İnverteri',manufacturer:'VLT',price:455,specs:'220 V • 0,37 kW • Sürekli çıkış akımı: 2,2 A (200–240 V beslemede) • Standart gövde IP20',sourcePage:34},
       {id:'fc51-220-055',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC-51 - 220V - 0,55kW Frekans İnverteri',category:'Frekans İnverteri',manufacturer:'VLT',price:475,specs:'220 V • 0,55 kW',sourcePage:34},
+      {id:'fc51-220-075',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC-51 - 220V - 0,75kW Frekans İnverteri',category:'Frekans İnverteri',manufacturer:'VLT',price:500,specs:'220 V • 0,75 kW',sourcePage:''},
+      {id:'fc51-220-150',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC-51 - 220V - 1,5kW Frekans İnverteri',category:'Frekans İnverteri',manufacturer:'VLT',price:600,specs:'220 V • 1,5 kW',sourcePage:''},
       {id:'fc51-380-037',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC-51 - 380V - 0,37kW Frekans İnverteri',category:'Frekans İnverteri',manufacturer:'VLT',price:455,specs:'380 V • 0,37 kW • Sürekli çıkış akımı: 1,2 A (380–440 V beslemede) • Standart gövde IP20',sourcePage:34},
 
       {id:'fc101-075',image:'assets/accessories/danfoss-vlt-drive.jpg',model:'FC101PK75',category:'Frekans İnverteri',manufacturer:'VLT',price:563,specs:'0,75 kW • 380 V • 2,2 A',sourcePage:58},

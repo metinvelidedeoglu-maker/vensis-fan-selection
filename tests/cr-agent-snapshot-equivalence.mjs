@@ -13,7 +13,36 @@ assert.deepEqual(compiled.models,committed.models,'CR dimension backfill must no
 // The approved flexible duct is loaded by the live PHP catalogue overlay.
 const duct = {id:'simflekstpvc-black-05',model:'SIMFLEKSTPVC BLACK 05 (0.5mm)',category:'Esnek Hava Kanalı',manufacturer:'',price:40,specs:'Birim: metre • 0,5 mm • Kelepçe dahil • Liste fiyatı: 40 EUR/m',sourcePage:''};
 const expectedAccessories = committed.accessories.items.some(item=>item.id===duct.id) ? committed.accessories : {...committed.accessories,items:[...committed.accessories.items,duct]};
-assert.deepEqual(compiled.accessories,expectedAccessories,'Only the approved flexible duct accessory may be added.');
+const approvedFC51 = [
+  {
+    "id": "fc51-220-075",
+    "model": "FC-51 - 220V - 0,75kW Frekans İnverteri",
+    "category": "Frekans İnverteri",
+    "manufacturer": "VLT",
+    "price": 500,
+    "specs": "220 V • 0,75 kW",
+    "sourcePage": ""
+  },
+  {
+    "id": "fc51-220-150",
+    "model": "FC-51 - 220V - 1,5kW Frekans İnverteri",
+    "category": "Frekans İnverteri",
+    "manufacturer": "VLT",
+    "price": 600,
+    "specs": "220 V • 1,5 kW",
+    "sourcePage": ""
+  }
+];
+const itemsWithFC51 = [...expectedAccessories.items];
+let fc51Anchor = 'fc51-220-055';
+for (const row of approvedFC51) {
+  if (!itemsWithFC51.some(item=>item.id===row.id)) {
+    const index = itemsWithFC51.findIndex(item=>item.id===fc51Anchor);
+    itemsWithFC51.splice(index<0?itemsWithFC51.length:index+1,0,row);
+  }
+  fc51Anchor=row.id;
+}
+assert.deepEqual(compiled.accessories,{...expectedAccessories,items:itemsWithFC51},'Only approved duct and FC-51 accessories may be added.');
 assert.match(compiled.sourceHash,/^[0-9a-f]{64}$/);
 assert.notEqual(compiled.sourceHash,committed.sourceHash);
 console.log('PASS: agent rows unchanged; approved duct catalogue addition verified.');
