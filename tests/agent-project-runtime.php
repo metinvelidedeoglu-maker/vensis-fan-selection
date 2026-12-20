@@ -407,4 +407,49 @@ $after = agent_read_project(['requestId'=>$converted['approvalRequestId']], 'erm
 check($after['project']['status']==='quoted' && preg_match('/^VNS-[0-9]{6}-[0-9]{6}(-[0-9]+)?$/',$after['project']['meta']['lastQuotationNumber'])===1,'project receives a persistent Suite number');
 check($before['project']['items']===$after['project']['items'] && $before['quoteDraft']===$after['quoteDraft'],'conversion preserves all stored items and commercial data');
 denied(fn()=>agent_prepare_project_write($exact,'erman',$discountConfig),409,'repeat conversion cannot issue a second number');
+
+// Independently priced project-only line: exact preview, existing catalog
+// pricing, compatibility input, and tamper/approval protections.
+$manual = ['manual'=>['model'=>'OTMS – Otopark Otomasyon Panosu','unitPrice'=>13092,'currency'=>'EUR','orderCode'=>'OTMS'],
+    'quantity'=>1,'discountPercent'=>0,'description'=>'Pano ve devreye alma'];
+$req = ['project'=>['name'=>'Manual line test'],'lines'=>[$manual]];
+$m = agent_quote_draft($req,'erman',$discountIdentity,$discountConfig);
+$mp = agent_project_from_draft($m,'erman',$discountConfig);
+$mi = $mp['project']['items'][0];
+check($m['approvalRequired'] && $m['totals']['netTotal'] === 13092.0, 'manual exact net amount and approval');
+check($m['lines'][0]['type']==='manual' && $mi['mode']==='custom' && $mi['productType']==='electrical', 'manual line is independent custom non-fan');
+check(str_starts_with($mi['productKey'],'cpp_') && !isset($mi['parentItemKey']) && !isset($mi['required']), 'project-only key and no fake fan duty');
+check($mi['description']===$manual['description'] && $mi['orderCode']==='OTMS' && $mi['price']==13092 && $mi['discountPercent']==0, 'manual description, price and discount preserved');
+check(agent_prepare_project_write(json_decode(json_encode($mp),true),'erman',$discountConfig)['project']['items'][0] == $mi, 'manual signed proof survives JSON and matches');
+$bad=$mp; $bad['project']['items'][0]['price']=1;
+denied(fn()=>agent_prepare_project_write($bad,'erman',$discountConfig),403,'manual price tampering blocked');
+$bad=$mp; unset($bad['quoteDraft'],$bad['quoteDraftSignature']);
+denied(fn()=>agent_prepare_project_write($bad,'erman',$discountConfig),403,'unsigned manual write blocked');
+$compatManual=$manual; unset($compatManual['manual']); $compatManual['selectionToken']='manual-line:'.json_encode($manual['manual']);
+$compatReq=$req; $compatReq['lines']=[$compatManual];
+check(agent_quote_draft($compatReq,'erman',$discountIdentity,$discountConfig)['draftId']===$m['draftId'], 'compatible connector descriptor produces same draft');
+$known=agent_catalog_lookup(['query'=>'AXW/ATEX 35-4M-0.18'],'erman',$discountConfig)['results'][0];
+$mixed=$req; $mixed['lines']=[['selectionToken'=>$known['selectionToken'],'quantity'=>1],$manual];
+$md=agent_quote_draft($mixed,'erman',$discountIdentity,$discountConfig);
+$mixp=agent_project_from_draft($md,'erman',$discountConfig);
+check(count($mixp['project']['items'])===2 && $mixp['project']['items'][0]['price']==1244.8 && $mixp['project']['items'][1]['mode']==='custom', 'catalog pricing preserved and manual item last');
+check(abs($md['totals']['netTotal']-14336.8)<0.00001,'mixed draft total');
+$bad=$req; $bad['lines'][0]['manual']['model']=$known['model'];
+denied(fn()=>agent_quote_draft($bad,'erman',$discountIdentity,$discountConfig),422,'catalog model manual price override blocked');
+$bad=$req; $bad['lines'][0]['manual']['unitPrice']=-100;
+denied(fn()=>agent_quote_draft($bad,'erman',$discountIdentity,$discountConfig),422,'negative manual price blocked');
+$bad=$req; $bad['lines'][0]['quantity']=1.5;
+denied(fn()=>agent_quote_draft($bad,'erman',$discountIdentity,$discountConfig),422,'fractional quantity blocked');
+$bad=$req; $bad['lines'][0]['accessories']=[['id'=>'x']];
+denied(fn()=>agent_quote_draft($bad,'erman',$discountIdentity,$discountConfig),422,'manual linked accessories blocked');
+$bad=$req; $bad['lines'][0]['discountPercent']=30;
+denied(fn()=>agent_quote_draft($bad,'erman',['maximum_discount_percent'=>0],$discountConfig),403,'manual discount ceiling enforced');
+$appendReq=$req; $appendReq['lines'][0]['manual']['appendToProject']=true;
+$appendManual=agent_quote_draft($appendReq,'erman',$discountIdentity,$discountConfig);
+$appendPayload=agent_project_from_draft($appendManual,'erman',$discountConfig,[
+    'id'=>$after['project']['id'],'expectedUpdatedAt'=>$after['project']['updatedAt']
+]);
+check($appendPayload['quoteDraft']['catalogAppend']['addedItemCount']===1 && count($appendPayload['project']['items'])===count($after['project']['items'])+1,'manual-only append preview');
+check(agent_prepare_project_write($appendPayload,'erman',$discountConfig)['project']['items'][0]===$after['project']['items'][0],'manual append preserves existing lines');
+check(count(project_store_read()['projects'])===2, 'manual draft tests created no additional projects');
 echo json_encode(['passed'=>$checks,'projects'=>count(project_store_read()['projects']),'drafts'=>count(project_store_read()['agentDrafts'])]), PHP_EOL;
