@@ -220,3 +220,13 @@ settings and other projects retain their own notes. Explicit nonempty notes on
 a signed catalog append update that project's additional note. Omitting notes
 on an append preserves the stored note. Earlier signed draft payloads and
 projects without this field remain compatible. The approval gate is unchanged.
+
+
+## Independent catalog accessory discounts
+An accessory may include `discountPercent` independently of the parent fan.
+For installed connectors with only the id and quantity fields, use the explicit
+reserved descriptor `discount:40:fc101-p2k2` in the accessory ID field. The
+server extracts the exact catalog ID, applies the discount ceiling and combines
+the requested rate with any global rate. The catalog list price is unchanged;
+identity, signed quote, exact human approval and compatibility checks remain.
+Existing accessory calls without an individual discount retain prior behavior.
