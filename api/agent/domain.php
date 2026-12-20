@@ -628,7 +628,22 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
             if (!is_array($accessoryRequest)) {
                 throw new AgentApiException("lines.{$index}.accessories.{$accessoryIndex} is invalid.", 422);
             }
-            $accessory = agent_accessory_by_id($catalog, agent_text($accessoryRequest['id'] ?? null, 'accessory.id', 160, true));
+            $accessoryId = agent_text($accessoryRequest['id'] ?? null, 'accessory.id', 240, true);
+            $accessoryDiscount = $accessoryRequest['discountPercent'] ?? 0;
+            // Explicit compatibility transport for installed connectors which expose only id/quantity.
+            if (str_starts_with($accessoryId, 'discount:')) {
+                if (array_key_exists('discountPercent', $accessoryRequest) ||
+                    preg_match('/^discount:([0-9]+(?:\.[0-9]+)?):(.+)$/D', $accessoryId, $parts) !== 1) {
+                    throw new AgentApiException('Accessory discount descriptor is invalid.', 422);
+                }
+                $accessoryDiscount = $parts[1];
+                $accessoryId = $parts[2];
+            }
+            $accessoryId = agent_text($accessoryId, 'accessory.id', 160, true);
+            $accessoryDiscount = agent_number($accessoryDiscount, 'accessory.discountPercent', 0, 100);
+            agent_assert_discount_ceiling($accessoryDiscount, $globalDiscount, $discountCeiling);
+            $accessoryEffectiveDiscount = agent_effective_discount($accessoryDiscount, $globalDiscount);
+            $accessory = agent_accessory_by_id($catalog, $accessoryId);
             $accessoryQuantity = agent_number($accessoryRequest['quantity'] ?? $quantity, 'accessory.quantity', 1, 100000);
             if (floor($accessoryQuantity) !== $accessoryQuantity) {
                 throw new AgentApiException('Accessory quantity must be a whole number.', 422);
@@ -639,14 +654,14 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
             if ($accessoryCurrency !== $currency || $accessoryPrice <= 0) {
                 throw new AgentApiException('Accessory price or currency is unavailable.', 409);
             }
-            $accessoryNet = $accessoryPrice * (1 - $globalDiscount / 100);
+            $accessoryNet = $accessoryPrice * (1 - $accessoryEffectiveDiscount / 100);
             $accessoryTotal = $accessoryNet * $accessoryQuantity;
             $total += $accessoryTotal;
             $draftLine['accessories'][] = [
                 'id' => $accessory['id'], 'model' => $accessory['model'], 'category' => $accessory['category'],
                 'manufacturer' => $accessory['manufacturer'], 'specs' => $accessory['specs'],
                 'quantity' => $accessoryQuantity, 'listUnitPrice' => $accessoryPrice,
-                'discountPercent' => $globalDiscount, ...($globalDiscount > 0 ? ['netUnitPrice' => $accessoryNet] : []), 'lineTotal' => $accessoryTotal, 'currency' => $currency,
+                'discountPercent' => $accessoryEffectiveDiscount, ...($accessoryEffectiveDiscount > 0 ? ['netUnitPrice' => $accessoryNet] : []), 'lineTotal' => $accessoryTotal, 'currency' => $currency,
                 'compatibilityStatus' => 'review-required',
             ];
             $warnings[] = 'Accessory compatibility is not approved automatically: ' . $accessory['model'];

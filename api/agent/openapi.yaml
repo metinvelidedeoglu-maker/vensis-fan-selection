@@ -266,8 +266,9 @@ components:
                   additionalProperties: false
                   required: [id]
                   properties:
-                    id: {type: string}
+                    id: {type: string, description: Exact catalog accessory ID; legacy connectors may use discount:<rate>:<id>.}
                     quantity: {type: integer, minimum: 1}
+                    discountPercent: {type: number, minimum: 0, maximum: 100, default: 0}
     ApprovalRequest:
       type: object
       additionalProperties: false
