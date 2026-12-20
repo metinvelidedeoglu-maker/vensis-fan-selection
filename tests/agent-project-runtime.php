@@ -469,4 +469,25 @@ $noteAddition=agent_quote_draft($noteAppend,'erman',$discountIdentity,$discountC
 $noteUpdate=agent_project_from_draft($noteAddition,'erman',$discountConfig,[
     'id'=>$after['project']['id'],'expectedUpdatedAt'=>$after['project']['updatedAt']]);
 check(agent_prepare_project_write($noteUpdate,'erman',$discountConfig)['project']['meta']['quotationNote']===$noteReq['notes'],'explicit append note is bound to signed project');
+
+$independent = $directRequest;
+$independent['lines'][0]['discountPercent'] = 30;
+$independent['lines'][0]['accessories'][0]['discountPercent'] = 40;
+$independentDraft=agent_quote_draft($independent,'erman',$discountIdentity,$discountConfig);
+$independentPayload=agent_project_from_draft($independentDraft,'erman',$discountConfig);
+$independentItems=$independentPayload['project']['items'];
+check((float)$independentItems[0]['discountPercent']===30.0 && (float)$independentItems[1]['discountPercent']===40.0,'independent accessory discount and fan discount');
+check($independentItems[1]['price']==$accessoryLookup['results'][0]['listPrice'],'accessory keeps server catalog price');
+$compatIndependent=$independent;
+unset($compatIndependent['lines'][0]['accessories'][0]['discountPercent']);
+$compatIndependent['lines'][0]['accessories'][0]['id']='discount:40:'.$independent['lines'][0]['accessories'][0]['id'];
+check(agent_quote_draft($compatIndependent,'erman',$discountIdentity,$discountConfig)['draftId']===$independentDraft['draftId'],'explicit compatibility descriptor matches native discount');
+$bad=$independentPayload; $bad['project']['items'][1]['discountPercent']=99;
+denied(fn()=>agent_prepare_project_write($bad,'erman',$discountConfig),403,'accessory discount tamper blocked');
+$bad=$independent; $bad['lines'][0]['accessories'][0]['discountPercent']=101;
+denied(fn()=>agent_quote_draft($bad,'erman',$discountIdentity,$discountConfig),422,'invalid accessory discount blocked');
+denied(fn()=>agent_quote_draft($independent,'erman',['maximum_discount_percent'=>35],$discountConfig),403,'independent accessory ceiling enforced');
+$combined=$independent; $combined['globalDiscountPercent']=10;
+$combinedDraft=agent_quote_draft($combined,'erman',$discountIdentity,$discountConfig);
+check(abs($combinedDraft['lines'][0]['accessories'][0]['discountPercent']-46)<0.0001,'accessory and overall rates compound');
 echo json_encode(['passed'=>$checks,'projects'=>count(project_store_read()['projects']),'drafts'=>count(project_store_read()['agentDrafts'])]), PHP_EOL;
