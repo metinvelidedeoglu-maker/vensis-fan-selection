@@ -238,9 +238,23 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [selectionToken]
+            oneOf:
+              - required: [selectionToken]
+              - required: [manual]
             properties:
-              selectionToken: {type: string}
+              selectionToken:
+                type: string
+                description: Signed catalog/selection token; for legacy connectors only, an explicit manual-line: JSON descriptor for a non-catalog non-fan item.
+              manual:
+                type: object
+                additionalProperties: false
+                required: [model, unitPrice]
+                properties:
+                  model: {type: string, maxLength: 240}
+                  unitPrice: {type: number, minimum: 0.01, maximum: 1000000000}
+                  orderCode: {type: string, maxLength: 240}
+                  currency: {type: string, enum: [EUR], default: EUR}
+                  appendToProject: {type: boolean, default: false}
               quantity: {type: integer, minimum: 1, default: 1}
               discountPercent: {type: number, minimum: 0, maximum: 100, default: 0}
               description: {type: string, maxLength: 5000, description: User-supplied line note. ATEX or other certification text must be labeled as a project requirement unless backed by verified catalogue certificate data.}

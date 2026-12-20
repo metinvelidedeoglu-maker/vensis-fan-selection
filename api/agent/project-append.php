@@ -28,7 +28,7 @@ function agent_catalog_append_payload(array $draft, array $addition, array $opti
         throw new AgentApiException('Catalog append requires a draft or quoted project without orders.', 403);
     }
     foreach ($draft['lines'] as $line) {
-        if (($line['selectionMode'] ?? '') !== 'catalog') {
+        if (($line['type'] ?? '') !== 'manual' && ($line['selectionMode'] ?? '') !== 'catalog') {
             throw new AgentApiException('Append requires catalog selections for all new fans.', 422);
         }
     }

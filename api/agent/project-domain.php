@@ -83,6 +83,18 @@ function agent_project_from_draft(array $draft, string $identityId, array $confi
     $items = [];
     foreach ($snapshot['lines'] as $index => $line) {
         $parentKey = 'line-' . ($index + 1);
+        if (($line['type'] ?? '') === 'manual') {
+            $customKey = 'cpp_' . substr(hash('sha256', $identityId . '|' . $sourceId . '|' . $index), 0, 24);
+            $items[] = [
+                'itemKey' => $parentKey, 'mode' => 'custom', 'productType' => 'electrical',
+                'productKey' => $customKey, 'model' => $line['model'],
+                'series' => 'Proje özel kalemi', 'description' => $line['description'],
+                'orderCode' => $line['orderCode'], 'priceSource' => 'manual-project',
+                'quantity' => $line['quantity'], 'price' => $line['listUnitPrice'],
+                'priceCurrency' => $line['currency'], 'discountPercent' => $line['discountPercent'],
+            ];
+            continue;
+        }
         $catalogSelection = ($line['selectionMode'] ?? 'selection') === 'catalog';
         $items[] = [
             'itemKey' => $parentKey, 'mode' => $catalogSelection ? 'catalog' : 'selection', 'productType' => 'fan',
@@ -249,6 +261,11 @@ function agent_prepare_project_write(array $payload, string $identityId, array $
         $globalDiscount = (float) $project['meta']['globalDiscount'];
         $hasDiscount = $globalDiscount !== 0.0 || (bool) array_filter($project['items'],
             static fn(array $item): bool => (float) ($item['discountPercent'] ?? 0) !== 0.0);
+        $hasManual = (bool) array_filter($project['items'],
+            static fn(array $item): bool => ($item['priceSource'] ?? '') === 'manual-project');
+        if ($hasManual && !isset($payload['quoteDraft'])) {
+            throw new AgentApiException('Manual project lines require a server-signed quotation draft.', 403);
+        }
         if ($hasDiscount && !isset($payload['quoteDraft'])) {
             throw new AgentApiException('Discounts require a server-signed quotation draft.', 403);
         }
