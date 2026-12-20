@@ -482,18 +482,66 @@ function agent_assert_discount_ceiling(float $line, float $global, float $ceilin
     }
 }
 
+/**
+ * Explicit project-only non-fan lines. Never resolve or override a catalog price.
+ * Caller-supplied commercial terms are bound into the signed draft and approval.
+ */
+function agent_manual_quote_line(array $manual, array $line, array $catalog, float $globalDiscount, float $ceiling): array
+{
+    if (array_diff(array_keys($manual), ['model', 'unitPrice', 'orderCode', 'currency', 'appendToProject'])
+        || !empty($line['accessories']) || array_key_exists('unitPrice', $line)) {
+        throw new AgentApiException('Manual line accepts only project-specific commercial terms, without accessories.', 422);
+    }
+    $model = agent_text($manual['model'] ?? null, 'manual.model', 240, true);
+    $code = agent_text($manual['orderCode'] ?? '', 'manual.orderCode', 240);
+    foreach (array_merge($catalog['models'], $catalog['accessories']['items'] ?? []) as $entry) {
+        foreach (['id', 'productKey', 'model'] as $field) {
+            $value = trim((string) ($entry[$field] ?? ''));
+            if ($value !== '' && (strcasecmp($model, $value) === 0 || ($code !== '' && strcasecmp($code, $value) === 0))) {
+                throw new AgentApiException('Known catalog products must use their catalog selection and price.', 422);
+            }
+        }
+    }
+    $currency = strtoupper(agent_text($manual['currency'] ?? 'EUR', 'manual.currency', 12, true));
+    if ($currency !== 'EUR') {
+        throw new AgentApiException('Project-specific manual products currently support EUR only.', 422);
+    }
+    $append = $manual['appendToProject'] ?? false;
+    if (!is_bool($append)) {
+        throw new AgentApiException('manual.appendToProject must be boolean.', 422);
+    }
+    $quantity = agent_number($line['quantity'] ?? 1, 'manual.quantity', 1, 100000);
+    if (floor($quantity) !== $quantity) {
+        throw new AgentApiException('Manual quantity must be a whole number.', 422);
+    }
+    $quantity = (int) $quantity;
+    $price = agent_number($manual['unitPrice'] ?? null, 'manual.unitPrice', 0.01, 1000000000);
+    $discount = agent_number($line['discountPercent'] ?? 0, 'manual.discountPercent', 0, 100);
+    agent_assert_discount_ceiling($discount, $globalDiscount, $ceiling);
+    $effective = agent_effective_discount($discount, $globalDiscount);
+    $net = $price * (1 - $effective / 100);
+    return [
+        'type' => 'manual', 'model' => $model, 'orderCode' => $code,
+        'description' => agent_text($line['description'] ?? '', 'manual.description', 5000),
+        'quantity' => $quantity, 'listUnitPrice' => $price, 'discountPercent' => $effective,
+        'netUnitPrice' => $net, 'lineTotal' => $net * $quantity, 'currency' => $currency,
+        'priceSource' => 'manual-project', 'accessories' => [], 'appendToProject' => $append,
+    ];
+}
+
 function agent_quote_draft(array $request, string $identityId, array $identity, array $config): array
 {
     $catalog = agent_catalog();
     $lines = $request['lines'] ?? null;
     if (!is_array($lines) || !$lines || count($lines) > 50) {
-        throw new AgentApiException('lines must contain between 1 and 50 fan selections.', 422);
+        throw new AgentApiException('lines must contain between 1 and 50 fan selections or manual project lines.', 422);
     }
     $discountCeiling = agent_discount_ceiling($identity, $config);
     $globalDiscount = agent_number($request['globalDiscountPercent'] ?? 0, 'globalDiscountPercent', 0, 100);
     agent_assert_discount_ceiling(0, $globalDiscount, $discountCeiling);
     $draftLines = [];
     $appendRequested = false;
+    $hasManual = false;
     $total = 0.0;
     $currency = '';
     $warnings = ['Draft only: no customer communication, project write, order creation or price-policy change was performed. These actions may be submitted for separate approval.'];
@@ -501,7 +549,35 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
         if (!is_array($line)) {
             throw new AgentApiException("lines.{$index} is invalid.", 422);
         }
-        $token = agent_text($line['selectionToken'] ?? null, "lines.{$index}.selectionToken", 4096, true);
+        $manual = $line['manual'] ?? null;
+        $token = agent_text($line['selectionToken'] ?? '', "lines.{$index}.selectionToken", 4096);
+        if (str_starts_with($token, 'manual-line:')) {
+            if (array_key_exists('manual', $line)) {
+                throw new AgentApiException('Choose exactly one manual line representation.', 422);
+            }
+            $manual = json_decode(substr($token, strlen('manual-line:')), true);
+            if (!is_array($manual)) {
+                throw new AgentApiException('Manual line JSON is invalid.', 422);
+            }
+            $token = '';
+        }
+        if ($manual !== null || array_key_exists('manual', $line)) {
+            if (!is_array($manual) || $token !== '') {
+                throw new AgentApiException('Choose either a signed fan selection or a manual line.', 422);
+            }
+            $draftLine = agent_manual_quote_line($manual, $line, $catalog, $globalDiscount, $discountCeiling);
+            if ($currency !== '' && $currency !== $draftLine['currency']) {
+                throw new AgentApiException('A quotation draft cannot mix currencies.', 422);
+            }
+            $currency = $draftLine['currency'];
+            $appendRequested = $appendRequested || $draftLine['appendToProject'];
+            $total += $draftLine['lineTotal'];
+            $draftLines[] = $draftLine;
+            $hasManual = true;
+            $warnings[] = 'Manual non-fan line: project-specific user-provided price, not a catalog price. The exact line requires human approval.';
+            continue;
+        }
+        $token = agent_text($token, "lines.{$index}.selectionToken", 4096, true);
         $payload = agent_verify_selection_token($token, $identityId, $config, $catalog);
         $model = agent_model_by_id($catalog, (string) ($payload['modelId'] ?? ''));
         if (empty($model['quoteEligible'])) {
@@ -608,7 +684,7 @@ function agent_quote_draft(array $request, string $identityId, array $identity, 
         'createdAt' => gmdate('c'),
         'approvalRequired' => true,
         ...($appendRequested ? ['appendToProject' => true] : []),
-        'commercialLimits' => ['maximumDiscountPercent' => $discountCeiling, 'priceSource' => 'server catalog list price'],
+        'commercialLimits' => ['maximumDiscountPercent' => $discountCeiling, 'priceSource' => $hasManual ? 'server catalog list price and explicit project-specific manual prices' : 'server catalog list price'],
         'project' => $draftPayload['project'],
         'customer' => $draftPayload['customer'],
         'notes' => $draftPayload['notes'],
